@@ -4,12 +4,20 @@ import { esc, formatTime } from '../core/utils.js';
 import { featureEnabled } from '../core/capabilities.js';
 const t = (key, options = {}) => window.i18next.t('console.case_workflow.' + key, options);
 const loads = new WeakMap();
+// 다시 조회할 때 입력 중이던 인계 내용을 잃지 않도록 패널별로 잠시 보관한다.
+const drafts = new WeakMap();
+
+// 담당 계정 목록은 경보마다 같다. 5분 동안 다시 받지 않는다. 로그아웃하면 지운다.
+let accountCache = null;
+window.addEventListener('nw-session-ended', () => { accountCache = null; });
 
 async function accountChoices() {
+    if (accountCache && Date.now() - accountCache.at < 300000) return accountCache.users;
     const response = await authFetch('/api/users?limit=1000');
     if (!response?.ok) throw Error('Accounts unavailable');
     const page = await response.json();
     if (page.total > 1000 || page.users.length !== page.total) throw Error('Incomplete account choices');
+    accountCache = {at: Date.now(), users: page.users};
     return page.users;
 }
 
@@ -64,7 +72,14 @@ export async function loadCaseWorkflow(event, panel) {
             if (panel.isConnected) message.textContent = t('history_unavailable');
         } finally { more.disabled = false; }
     });
-    if (!canConfigure()) return;
+    if (!canConfigure()) {
+        // 저장은 관리자만 할 수 있다. 폼을 숨긴 이유를 알린다.
+        const notice = document.createElement('p');
+        notice.className = 'scope-hint';
+        notice.textContent = t('read_only');
+        panel.append(notice);
+        return;
+    }
     let accounts = null;
     if (featureEnabled('users')) {
         try { accounts = await accountChoices(); }
@@ -102,6 +117,27 @@ export async function loadCaseWorkflow(event, panel) {
         });
     }
     form.querySelector('#case-status').value = current.status;
+    const draft = drafts.get(panel);
+    if (draft) {
+        drafts.delete(panel);
+        const select = form.querySelector('#case-owner-id');
+        if (select && draft.ownerId !== null) { select.value = draft.ownerId; select.dispatchEvent(new Event('change')); }
+        form.querySelector('#case-owner').value = draft.owner;
+        form.querySelector('#case-status').value = draft.status;
+        form.querySelector('#case-note').value = draft.note;
+        form.querySelector('[data-case-result]').textContent = t('draft_kept');
+    }
+    function offerReload(result) {
+        const button = document.createElement('button');
+        button.type = 'button'; button.className = 'btn'; button.textContent = t('reload_keep');
+        button.addEventListener('click', () => {
+            drafts.set(panel, {ownerId: form.querySelector('#case-owner-id')?.value ?? null,
+                owner: form.querySelector('#case-owner').value, status: form.querySelector('#case-status').value,
+                note: form.querySelector('#case-note').value});
+            loadCaseWorkflow(event, panel);
+        });
+        result.append(' ', button);
+    }
     form.addEventListener('submit', async submit => {
         submit.preventDefault();
         const payload = {owner: form.querySelector('#case-owner').value.trim(),
@@ -109,20 +145,28 @@ export async function loadCaseWorkflow(event, panel) {
             note: form.querySelector('#case-note').value.trim(), expected_version: current.version};
         payload.owner_id = accounts ? (form.querySelector('#case-owner-id').value || null)
             : payload.owner === current.owner ? current.owner_id : null;
-        form.querySelector('fieldset').disabled = true;
+        const fieldset = form.querySelector('fieldset');
+        fieldset.disabled = true;
         const result = form.querySelector('[data-case-result]');
         result.textContent = t('saving');
+        let saved = false;
         try {
             const response = await authFetch(`/api/events/${event.id}/case`, {method:'PUT',
                 headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
             if (!response?.ok) {
-                const error = await response?.json();
+                const error = await response?.json().catch(() => ({}));
                 result.textContent = response?.status === 409 ? t('reasons.'+error.detail) : t('unknown_result');
+                offerReload(result);
                 return;
             }
+            saved = true;
+            window.dispatchEvent(new CustomEvent('nw-case-updated', {detail: {id: event.id, owner: payload.owner, status: payload.status}}));
             await loadCaseWorkflow(event, panel);
         } catch {
-            if (panel.isConnected) result.textContent = t('unknown_result');
+            if (panel.isConnected) { result.textContent = t('unknown_result'); offerReload(result); }
+        } finally {
+            // 저장하지 못했으면 입력을 그대로 두고 다시 고칠 수 있게 한다.
+            if (!saved && panel.isConnected) fieldset.disabled = false;
         }
     });
 }

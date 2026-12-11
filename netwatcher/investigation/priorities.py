@@ -41,6 +41,13 @@ class InvestigationPriorities:
                 reviews = BusinessReviews(self.db)
                 evaluated = []
                 for row in rows:
+                    # 기한이 지난 정상 판정은 근거를 다시 볼 필요 없이 재검토 대상이다. 같은 결과를 질의 없이 만든다.
+                    expires = row['expires_at']
+                    if isinstance(expires, str):
+                        expires = datetime.fromisoformat(expires)
+                    if expires is None or expires <= now:
+                        evaluated.append(dict(row) | {'review_state':'needs_review','review_reason':'expired'})
+                        continue
                     current = await reviews.get(row['id'],connection=conn,now=now)
                     if current['state'] == 'needs_review':
                         evaluated.append(dict(row) | {'review_state':current['state'],'review_reason':current['reason']})

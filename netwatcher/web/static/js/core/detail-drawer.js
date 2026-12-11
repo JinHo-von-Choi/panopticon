@@ -44,6 +44,7 @@ function closeDrawer(id) {
     (target || document.querySelector('.tab.active'))?.focus();
     opener = null;
     openerSelector = null;
+    window.dispatchEvent(new CustomEvent('nw-drawer-closed', { detail: { id } }));
 }
 
 export const openEventDrawer = () => openDrawer('modal-overlay', 'modal-close-btn');

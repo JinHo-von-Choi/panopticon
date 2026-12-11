@@ -337,80 +337,49 @@ class AIAnalyzerService:
     def _try_adjust_threshold(
         self, engine: str, adjustments: dict[str, float],
     ) -> None:
-        """연속 오탐 카운터를 증가시키고, 임계값에 달면 *제안*을 기록한다.
-
-        - 연속 오탐 횟수가 fp_threshold 미만이면 카운터만 증가
-        - 임계값 달성 시 cap 계산 후 제안 이벤트로 남긴다
-        - YAML/런타임 기록은 하지 않는다 (AI 쓰기 격리, PR 03)
-        """
-        key = engine
-        self._consecutive_fp[key] = self._consecutive_fp.get(key, 0) + 1
-
-        if self._consecutive_fp[key] < self._fp_threshold:
-            logger.info(
-                "[ai_analyzer] %s 오탐 카운터 %d/%d",
-                engine, self._consecutive_fp[key], self._fp_threshold,
-            )
-            return
-
-        current_cfg = self._read_current_config(engine)
-
-        capped: dict[str, float] = {}
-        for param, requested in adjustments.items():
-            current_val = (current_cfg or {}).get(param)
-            if current_val is None or isinstance(current_val, bool) \
-                    or not isinstance(current_val, (int, float)):
-                capped[param] = requested
-                continue
-            cap_val = current_val * (1 + self._max_pct / 100)
-            capped[param] = min(requested, cap_val)
-
-        self._consecutive_fp[key] = 0
-        self._record_proposal(
-            engine, self._integer_adjustments(engine, capped, "상향"), "상향",
-            f"연속 오탐 {self._fp_threshold}회 — 임계값 상향 제안 (적용은 승인 필요)",
-            current_cfg,
-        )
+        """연속 오탐이 fp_threshold에 달하면 임계값 상향을 *제안*한다. 상향 폭은 max_pct로 제한한다."""
+        self._count_and_propose(engine, adjustments, raising=True)
 
     def _try_lower_threshold(
         self, engine: str, adjustments: dict[str, float],
     ) -> None:
-        """연속 미탐 카운터를 증가시키고, 임계값에 달면 *제안*을 기록한다.
+        """연속 미탐이 mt_threshold에 달하면 민감도 하향을 *제안*한다.
 
-        - 연속 미탐 횟수가 mt_threshold 미만이면 카운터만 증가
-        - cap 방향: max(requested, current * (1 - pct/100)) — 너무 급격한 하향 방지
-        - YAML/런타임 기록은 하지 않는다 (AI 쓰기 격리, PR 03).
-          민감도 하향은 탐지를 약화시키므로 승인 없이는 절대 적용되지 않는다.
+        하향 폭은 max_decrease_pct로 제한한다. 민감도 하향은 탐지를 약화시키므로 승인 없이는 적용되지 않는다.
         """
-        key = engine
-        self._consecutive_mt[key] = self._consecutive_mt.get(key, 0) + 1
+        self._count_and_propose(engine, adjustments, raising=False)
 
-        if self._consecutive_mt[key] < self._mt_threshold:
-            logger.info(
-                "[ai_analyzer] %s 미탐 카운터 %d/%d",
-                engine, self._consecutive_mt[key], self._mt_threshold,
-            )
+    def _count_and_propose(self, engine: str, adjustments: dict[str, float], *, raising: bool) -> None:
+        """연속 횟수를 세고, 기준에 달하면 급격한 변경을 막는 상한을 적용해 제안으로 남긴다.
+
+        YAML/런타임 기록은 하지 않는다 (AI 쓰기 격리, PR 03).
+        """
+        counters = self._consecutive_fp if raising else self._consecutive_mt
+        threshold = self._fp_threshold if raising else self._mt_threshold
+        counters[engine] = counters.get(engine, 0) + 1
+        if counters[engine] < threshold:
+            logger.info("[ai_analyzer] %s %s 카운터 %d/%d",
+                        engine, "오탐" if raising else "미탐", counters[engine], threshold)
             return
 
         current_cfg = self._read_current_config(engine)
-
         capped: dict[str, float] = {}
         for param, requested in adjustments.items():
             current_val = (current_cfg or {}).get(param)
             if current_val is None or isinstance(current_val, bool) \
                     or not isinstance(current_val, (int, float)):
                 capped[param] = requested
-                continue
-            # 너무 급격한 하향 방지: requested와 cap 중 큰 값 선택
-            cap_val = current_val * (1 - self._max_decrease_pct / 100)
-            capped[param] = max(requested, cap_val)
+            elif raising:
+                capped[param] = min(requested, current_val * (1 + self._max_pct / 100))
+            else:
+                capped[param] = max(requested, current_val * (1 - self._max_decrease_pct / 100))
 
-        self._consecutive_mt[key] = 0
-        self._record_proposal(
-            engine, self._integer_adjustments(engine, capped, "하향"), "하향",
-            f"연속 미탐 {self._mt_threshold}회 — 민감도 하향 제안 (탐지 약화이므로 승인 필수)",
-            current_cfg,
-        )
+        counters[engine] = 0
+        direction = "상향" if raising else "하향"
+        reason = (f"연속 오탐 {threshold}회 — 임계값 상향 제안 (적용은 승인 필요)" if raising
+                  else f"연속 미탐 {threshold}회 — 민감도 하향 제안 (탐지 약화이므로 승인 필수)")
+        self._record_proposal(engine, self._integer_adjustments(engine, capped, direction), direction,
+                              reason, current_cfg)
 
     # ------------------------------------------------------------------ #
     # AI CLI 실행                                                           #

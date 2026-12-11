@@ -15,7 +15,7 @@ def test_failed_incident_cache_returns_unavailable_instead_of_zero():
     app = FastAPI()
     app.include_router(create_stats_router(
         SimpleNamespace(summary=AsyncMock(return_value={})),
-        SimpleNamespace(count=AsyncMock(return_value=0)),
+        SimpleNamespace(count_by_severity=AsyncMock(return_value={})),
         correlator=SimpleNamespace(get_incidents=fail)))
     with TestClient(app) as client:
         response = client.get("/stats/summary")
@@ -27,7 +27,7 @@ def test_known_empty_incident_cache_still_reports_zero():
     app = FastAPI()
     app.include_router(create_stats_router(
         SimpleNamespace(summary=AsyncMock(return_value={})),
-        SimpleNamespace(count=AsyncMock(return_value=0)),
+        SimpleNamespace(count_by_severity=AsyncMock(return_value={})),
         correlator=SimpleNamespace(get_incidents=lambda **kwargs: [])))
     with TestClient(app) as client:
         response = client.get("/stats/summary")
@@ -42,7 +42,7 @@ def test_summary_reports_visible_hosts_from_visibility_state(monkeypatch):
     app = FastAPI()
     app.include_router(create_stats_router(
         SimpleNamespace(summary=AsyncMock(return_value={})),
-        SimpleNamespace(count=AsyncMock(return_value=0)),
+        SimpleNamespace(count_by_severity=AsyncMock(return_value={})),
         correlator=SimpleNamespace(get_incidents=lambda **kwargs: [])))
     with TestClient(app) as client:
         assert client.get("/stats/summary").json()["hosts_visible"] == 7

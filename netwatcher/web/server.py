@@ -8,7 +8,6 @@ from types import SimpleNamespace
 from netwatcher import __version__
 from fastapi import FastAPI, Depends
 from fastapi.responses import FileResponse, JSONResponse, Response
-from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 
 from netwatcher.web.auth import AuthMiddleware
@@ -68,6 +67,9 @@ def create_app(config, event_repo, device_repo, stats_repo, dispatcher, auth_man
                            delegated_paths=("/api/agent/enroll", "/api/agent/heartbeat", "/api/agent/events"))
         if auth_manager.multi_user:
             app.add_event_handler('startup',auth_manager.initialize)
+    # 가장 바깥에서 압축한다. 인증·요청 제한이 거절한 응답도 같은 방식으로 나간다.
+    from netwatcher.web.static_delivery import CompressionMiddleware
+    app.add_middleware(CompressionMiddleware)
 
     # 피드 신선도는 상태 경로에서 조회하므로 app.state 로 노출한다 (PR 07)
     if feed_manager is not None:
@@ -212,9 +214,10 @@ def create_app(config, event_repo, device_repo, stats_repo, dispatcher, auth_man
         app.state.topology_builder = TopologyBuilder(database, topology_mapper, risk_scorer, app.state.agent_gateway,
                                                      include_eve=config.get("input.mode", "native") == "eve")
         topology_source = app.state.topology_builder
-        app.add_event_handler("startup", app.state.topology_builder.start)
-        app.add_event_handler("shutdown", app.state.topology_builder.stop)
-    app.include_router(create_topology_router(topology_mapper, risk_scorer), prefix=api_prefix)
+    builder = getattr(app.state, "topology_builder", None)
+    app.include_router(create_topology_router(topology_mapper, risk_scorer,
+                                              refresh=builder.ensure_fresh if builder is not None else None),
+                       prefix=api_prefix)
 
     from netwatcher.compliance.framework_mapper import FrameworkMapper
     from netwatcher.compliance.kpi_calculator import KPICalculator
@@ -439,13 +442,15 @@ def create_app(config, event_repo, device_repo, stats_repo, dispatcher, auth_man
         return payload
 
     # Static Assets
-    app.mount("/css",     StaticFiles(directory=str(static_dir / "css")),     name="css")
-    app.mount("/js",      StaticFiles(directory=str(static_dir / "js")),      name="js")
-    app.mount("/locales", StaticFiles(directory=str(static_dir / "locales")), name="locales")
-    app.mount("/img",     StaticFiles(directory=str(static_dir / "img")),     name="img")
-    app.mount("/fonts",   StaticFiles(directory=str(static_dir / "fonts")),   name="fonts")
+    # 화면 코드는 매번 재검증해 업그레이드 직후에도 새 파일을 받는다. 폰트·이미지·외부 라이브러리는 하루 캐시한다.
+    from netwatcher.web.static_delivery import DAILY, REVALIDATE, CachedStaticFiles
+    app.mount("/css",     CachedStaticFiles(directory=str(static_dir / "css")),     name="css")
+    app.mount("/js",      CachedStaticFiles(directory=str(static_dir / "js"), long_prefixes=("vendor/",)), name="js")
+    app.mount("/locales", CachedStaticFiles(directory=str(static_dir / "locales")), name="locales")
+    app.mount("/img",     CachedStaticFiles(directory=str(static_dir / "img"), cache_control=DAILY),   name="img")
+    app.mount("/fonts",   CachedStaticFiles(directory=str(static_dir / "fonts"), long_prefixes=("Pretendard-", "JetBrainsMono-")), name="fonts")
 
     @app.get("/")
-    async def root(): return FileResponse(str(static_dir / "index.html"))
+    async def root(): return FileResponse(str(static_dir / "index.html"), headers={"Cache-Control": REVALIDATE})
 
     return app

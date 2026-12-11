@@ -68,6 +68,8 @@ class AgentGatewayStore:
 
     def __init__(self, database: str, enrollment_token: str | None = None):
         self.database = str(database)
+        # 스키마는 프로세스마다 한 번만 만든다. 파일이 지워지면 다시 만든다.
+        self._schema_ready = False
         self.enrollment_token = enrollment_token if enrollment_token is not None else os.getenv("PANOPTICON_ENROLLMENT_TOKEN", "")
         if self.enrollment_token:
             digest = hashlib.sha256(self.enrollment_token.encode()).hexdigest()
@@ -78,14 +80,24 @@ class AgentGatewayStore:
     @contextmanager
     def connect(self):
         path = Path(self.database)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
-        os.close(fd)
-        os.chmod(path, 0o600)
+        prepare = not self._schema_ready or not path.exists()
+        if prepare:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+            os.close(fd)
+            os.chmod(path, 0o600)
         db = sqlite3.connect(path, timeout=5)
         db.row_factory = sqlite3.Row
         try:
-            db.executescript("""
+            if prepare:
+                self._create_schema(db)
+            db.execute("PRAGMA foreign_keys=ON")
+            yield db
+        finally:
+            db.close()
+
+    def _create_schema(self, db) -> None:
+        db.executescript("""
                 CREATE TABLE IF NOT EXISTS enrollment_tokens (
                     digest TEXT PRIMARY KEY, expires_at REAL NOT NULL, used INTEGER NOT NULL DEFAULT 0
                 );
@@ -100,10 +112,7 @@ class AgentGatewayStore:
                     PRIMARY KEY (agent_uuid, seq)
                 );
             """)
-            db.execute("PRAGMA foreign_keys=ON")
-            yield db
-        finally:
-            db.close()
+        self._schema_ready = True
 
     def enroll(self, body: Enrollment):
         if not self.enrollment_token:

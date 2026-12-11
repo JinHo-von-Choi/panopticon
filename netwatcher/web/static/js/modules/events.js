@@ -13,6 +13,7 @@ import { loadBusinessReview } from './business-review.js';
 import { loadCaseWorkflow } from './case-workflow.js';
 import { loadWorkSchedules } from './work-schedules.js';
 import { loadEventGroup, initGroupList, initPreviousEvents } from './event-groups.js';
+import { updateEventsUrl } from '../core/url-state.js';
 import { mountEvidence, resetEvidence } from './evidence.js';
 
 var eventsPage = 0;
@@ -50,12 +51,36 @@ export function receiveLiveEvent(event) {
         return;
     }
     if (body.querySelector('[data-event-id="' + CSS.escape(String(event.id)) + '"]')) return;
+    liveQueue.push(event);
+    if (!liveFrame) liveFrame = requestAnimationFrame(flushLiveEvents);
+}
+
+// 경보가 몰려 들어와도 화면은 프레임마다 한 번만 고친다.
+let liveQueue = [];
+let liveFrame = 0;
+function flushLiveEvents() {
+    liveFrame = 0;
+    const body = document.getElementById('events-body');
+    const batch = liveQueue;
+    liveQueue = [];
+    if (!body || !batch.length) return;
     body.querySelector('tr:not([data-event-row]) td.empty-state')?.closest('tr').remove();
-    body.insertBefore(renderEventRow(event), body.firstChild);
+    const fragment = document.createDocumentFragment();
+    const seen = new Set();
+    for (const event of batch.reverse()) {
+        const key = String(event.id);
+        if (seen.has(key) || body.querySelector('[data-event-id="' + CSS.escape(key) + '"]')) continue;
+        seen.add(key);
+        fragment.appendChild(renderEventRow(event));
+    }
+    body.insertBefore(fragment, body.firstChild);
     const limit = parseInt(document.getElementById('filter-pagesize').value) || 100;
     while (body.children.length > limit) body.lastElementChild.remove();
-    eventsTotal += 1;
-    renderPagination(document.getElementById('events-pagination'), eventsPage, eventsTotal, limit, loadEvents);
+    const pages = Math.ceil(eventsTotal / limit);
+    eventsTotal += seen.size;
+    // 총 페이지 수가 바뀔 때만 페이지 번호를 다시 그린다.
+    if (Math.ceil(eventsTotal / limit) !== pages)
+        renderPagination(document.getElementById('events-pagination'), eventsPage, eventsTotal, limit, loadEvents);
 }
 
 
@@ -63,6 +88,7 @@ export async function loadEvents(page = eventsPage) {
     if (featureEnabled('event_groups')) initGroupList();
     const request = ++listRequest;
     eventsPage = page;
+    updateEventsUrl({page});
     var sev    = document.getElementById("filter-severity").value;
     var eng    = document.getElementById("filter-engine").value;
     var search = document.getElementById("filter-search").value.trim();
@@ -156,13 +182,51 @@ export async function exportEvents(format) {
     } catch (e) { showToast(window.i18next.t('console.shell.export_failed'), e.message, 'WARNING'); }
 }
 
+/** 목록 행의 담당·처리 상태와 기록된 업무 판정. 판정의 현재 유효성은 상세에서 확인한다. */
+function reviewBadge(ev) {
+    const t = key => window.i18next.t('console.business_review.' + key);
+    if (!featureEnabled('business_reviews')) return '';
+    if (!ev.review_decision) return `<span class="badge-sev badge-sev-muted">${esc(t('list_unreviewed'))}</span>`;
+    if (ev.review_expires_at && Date.parse(ev.review_expires_at) <= Date.now())
+        return `<span class="badge-sev badge-sev-unknown">${esc(t('list_expired'))}</span>`;
+    const tone = ['expected_backup', 'approved_maintenance'].includes(ev.review_decision) ? 'ok' : 'warning';
+    return `<span class="badge-sev badge-sev-${tone}">${esc(t('decisions.' + ev.review_decision))}</span>`;
+}
+
+function caseCellHtml(ev) {
+    return `${esc(ev.case_owner || window.i18next.t('console.case_workflow.unassigned'))} · ${esc(window.i18next.t('console.case_workflow.statuses.' + (ev.case_status || 'open')))} ${reviewBadge(ev)}`;
+}
+
+// 상세에서 저장한 담당·판정을 목록 행에 바로 반영한다. 다시 조회하지 않는다.
+const rowState = new Map();
+function updateRow(id, change) {
+    const row = document.querySelector(`#events-body tr[data-event-row="${CSS.escape(String(id))}"]`);
+    const cell = row?.querySelector('[data-case-cell]');
+    if (!cell) return;
+    const state = Object.assign(rowState.get(String(id)) || {}, change);
+    rowState.set(String(id), state);
+    cell.innerHTML = caseCellHtml(state);
+}
+window.addEventListener('nw-case-updated', e => updateRow(e.detail.id, {case_owner: e.detail.owner, case_status: e.detail.status}));
+window.addEventListener('nw-review-updated', e => updateRow(e.detail.id, {review_decision: e.detail.decision, review_expires_at: null}));
+
 export function renderEventRow(ev) {
+    rowState.set(String(ev.id || 0), {case_owner: ev.case_owner, case_status: ev.case_status,
+        review_decision: ev.review_decision, review_expires_at: ev.review_expires_at});
     var tr = document.createElement("tr");
     tr.className = "clickable";
+    if (["CRITICAL", "WARNING", "INFO"].includes(ev.severity)) tr.classList.add("row-" + ev.severity);
     var evId = ev.id || 0;
     tr.dataset.eventRow = evId;
     tr.dataset.timestamp = ev.timestamp || "";
     tr.addEventListener("click", () => window.showEventDetail(evId));
+    // 키보드만으로도 행을 골라 열 수 있다.
+    tr.tabIndex = 0;
+    tr.addEventListener("keydown", event => {
+        if (event.target !== tr || !["Enter", " "].includes(event.key)) return;
+        event.preventDefault();
+        window.showEventDetail(evId);
+    });
     
     var title = ev.title;
     if (ev.title_key) {
@@ -174,13 +238,13 @@ export function renderEventRow(ev) {
     }
     
     tr.innerHTML = `
-        <td>${esc(formatTime(ev.timestamp))}</td>
+        <td class="time">${esc(formatTime(ev.timestamp))}</td>
         <td><span class="severity-badge severity-${esc(ev.severity)}">${esc(ev.severity)}</span></td>
         <td ${featureEnabled('engines') ? '' : 'hidden'}><span class="engine-tag">${esc(ev.engine)}</span></td>
         <td>${esc(title)}</td>
-        <td>${esc(ev.source_ip || ev.source_mac || "-")}</td>
-        <td>${esc(ev.dest_ip || ev.dest_mac || "-")}</td>
-        <td ${featureEnabled('case_workflows') ? '' : 'hidden'}>${esc(ev.case_owner || window.i18next.t('console.case_workflow.unassigned'))} · ${esc(window.i18next.t('console.case_workflow.statuses.' + (ev.case_status || 'open')))}</td>
+        <td class="mono">${esc(ev.source_ip || ev.source_mac || "-")}</td>
+        <td class="mono">${esc(ev.dest_ip || ev.dest_mac || "-")}</td>
+        <td data-case-cell ${featureEnabled('case_workflows') ? '' : 'hidden'}>${caseCellHtml(ev)}</td>
         <td><button class="btn-detail" data-event-id="${escAttr(evId)}">${esc(window.i18next.t('console.shell.detail'))}</button></td>
     `;
     tr.querySelector("[data-event-id]").addEventListener("click", function (e) {
@@ -200,6 +264,8 @@ window.addEventListener('nw-session-ended', () => {
 const t = (key, options = {}) => window.i18next.t("console.event_context." + key, options);
 
 window.showEventDetail = async function(eventId) {
+    // 닫힌 상태에서 처음 열 때만 방문 기록을 남긴다. J/K로 넘길 때는 현재 기록을 고친다.
+    updateEventsUrl({event: eventId}, {push: document.getElementById('modal-overlay').classList.contains('hidden')});
     if (!eventId) return;
     const request = ++detailRequest;
     resetEvidence();
@@ -212,8 +278,9 @@ window.showEventDetail = async function(eventId) {
     document.querySelector('#events-body tr[data-event-row="' + CSS.escape(String(eventId)) + '"]')?.classList.add('selected');
 
     try {
-        await fetchWhitelist();
-        var resp = await authFetch("/api/events/" + eventId);
+        // 허용 목록은 전역 예외 버튼에만 쓴다. 상세 조회와 동시에 받는다.
+        var [, resp] = await Promise.all([featureEnabled('whitelist') ? fetchWhitelist() : null,
+                                          authFetch("/api/events/" + eventId)]);
         if (!resp.ok) throw new Error("HTTP " + resp.status);
         var data = await resp.json();
         if (request !== detailRequest || document.getElementById("modal-overlay").classList.contains("hidden")) return;
@@ -245,10 +312,19 @@ async function loadDrawerPlaybooks(request, eventId) {
     } catch { /* 대응 절차는 부가 정보다. 조회 실패가 사건 상세를 막지 않는다. */ }
 }
 
+// 관측 상태는 경보마다 다르지 않다. 경보를 연달아 열 때 30초 동안은 받은 값을 다시 쓴다.
+let observationCache = null;
+async function observationState() {
+    if (observationCache && Date.now() - observationCache.at < 30000) return observationCache.data;
+    const response = await authFetch('/api/observation');
+    const data = response?.ok ? await response.json() : null;
+    if (data) observationCache = {at: Date.now(), data};
+    return data;
+}
+
 async function loadDrawerObservation(request) {
     try {
-        const response = await authFetch('/api/observation');
-        const data = response?.ok ? await response.json() : null;
+        const data = await observationState();
         if (request !== detailRequest || document.getElementById('modal-overlay').classList.contains('hidden')) return;
         const panel = document.getElementById('event-observation');
         if (!panel) return;

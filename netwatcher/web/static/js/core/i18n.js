@@ -5,6 +5,9 @@
 import { isAuthEnabled } from './api.js';
 import { L } from './utils.js';
 
+// 한국어 번역 파일은 영어 파일의 키를 모두 가진다. 한국어 화면에서는 영어 파일을 받지 않는다.
+const FALLBACK = { ko: [], default: ['en'] };
+
 export async function initI18n(onLangChange) {
     var currentLang = localStorage.getItem("nw_lang") || "ko";
     
@@ -15,14 +18,14 @@ export async function initI18n(onLangChange) {
         console.error("i18next-http-backend not found! Fallback to local resources.");
         await window.i18next.init({
             lng: currentLang,
-            fallbackLng: "en"
+            fallbackLng: FALLBACK
         });
     } else {
         await window.i18next
             .use(backend)
             .init({
                 lng: currentLang,
-                fallbackLng: "en",
+                fallbackLng: FALLBACK,
                 backend: {
                     loadPath: "/locales/{{lng}}/translation.json"
                 }

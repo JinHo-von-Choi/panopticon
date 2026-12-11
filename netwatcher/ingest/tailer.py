@@ -224,18 +224,23 @@ class EveTailer:
                 "pending_bytes": pending, "pending_scope": "active_file", "backlog": backlog,
                 "capture_loss": "unknown", "scope": "configured_eve_file"}
 
-    async def run(self, stop, interval=0.1):
+    async def run(self, stop, interval=0.1, idle_interval=1.0):
+        # 새 기록이 없으면 확인 간격을 idle_interval까지 늘리고, 기록이 들어오면 바로 interval로 돌아간다.
+        idle = 0
         try:
             while not stop.is_set():
                 try:
                     processed = await self.poll_once()
                     if processed >= self.batch_records or self._batch_bytes_limited:
+                        idle = 0
                         await asyncio.sleep(0)
                         continue
+                    idle = 0 if processed else idle + 1
                 except Exception as exc:
                     self.last_error = type(exc).__name__
+                wait = min(idle_interval, interval * 2 ** min(idle, 8)) if self.last_error is None else 1.0
                 try:
-                    await asyncio.wait_for(stop.wait(), timeout=interval if self.last_error is None else 1.0)
+                    await asyncio.wait_for(stop.wait(), timeout=wait)
                 except TimeoutError:
                     continue
         finally:

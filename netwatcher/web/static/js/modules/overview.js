@@ -1,6 +1,7 @@
 /** Bounded summaries of real stored events; scope is explicit, never inferred. */
 import { L } from '../core/utils.js';
 import { authFetch } from '../core/api.js';
+import { fetchHealth } from '../core/health.js';
 import { esc, formatBytes, formatTime } from '../core/utils.js';
 import { featureEnabled } from '../core/capabilities.js';
 import { loadObservedChanges } from './observations.js';
@@ -66,7 +67,7 @@ export async function loadOverview() {
     const ownPriorityRequest = ++priorityRequest;
     const since = new Date(Date.now()-86400000).toISOString();
     const results = await Promise.allSettled(['/api/events?limit=50&since='+encodeURIComponent(since), '/api/health', ...(featureEnabled('investigation_priorities') ? ['/api/investigation/priorities?limit=5&category='+priorityCategory] : [])].map(async path => {
-        const response = await authFetch(path);
+        const response = path === '/api/health' ? await fetchHealth() : await authFetch(path);
         if (!response?.ok) throw new Error('Overview unavailable');
         return response.json();
     }));
@@ -79,8 +80,19 @@ export async function loadOverview() {
     render();
 }
 
+/** 개요 패널이 펼쳐져 있는지. 접혀 있으면 조회하지 않는다. */
+export function overviewOpen() {
+    return Boolean(document.querySelector('.overview-details')?.open);
+}
+
 export function initOverview() {
     document.getElementById('overview-refresh').addEventListener('click', loadOverview);
+    document.querySelector('.overview-details')?.addEventListener('toggle', event => {
+        if (!event.target.open) return;
+        const box = document.getElementById('console-overview');
+        if (box && !snapshot) box.textContent = t('loading');
+        loadOverview();
+    });
     window.i18next.on('languageChanged', render);
 }
 

@@ -10,9 +10,8 @@
     <link rel="stylesheet" href="/css/console.css">
     <!-- 테마 토큰은 콘솔 스타일에 최종 덮어쓰기한다 -->
     <link rel="stylesheet" href="/css/themes.css">
-    <script src="/js/vendor/chart.umd.min.js"></script>
-    <script src="/js/vendor/i18next.min.js"></script>
-    <script src="/js/vendor/i18nextHttpBackend.min.js"></script>
+    <script defer src="/js/vendor/i18next.min.js"></script>
+    <script defer src="/js/vendor/i18nextHttpBackend.min.js"></script>
     <script>
         // 첫 페인트 전에 저장된 테마를 복원해 기본 테마 깜빡임을 막는다.
         // themes.css 의 기본값(:root)은 Operator 이므로 실패해도 레이아웃은 정상이다.
@@ -33,7 +32,7 @@
     <div id="login-overlay" class="login-overlay hidden">
         <div class="login-box">
             <p class="console-eyebrow" data-i18n="console.auth">ACCESS CONTROL</p>
-            <img src="/img/panopticon.png" alt="Panopticon" class="login-logo" />
+            <img src="/img/panopticon-login.webp" alt="Panopticon" class="login-logo" width="240" height="240" loading="lazy" decoding="async" />
             <form id="login-form">
                 <div class="form-group">
                     <label for="login-username" data-i18n="login.username">Username</label>
@@ -134,6 +133,11 @@
                 <div class="stat-card risk" id="stat-highrisk-card" data-requires-state="devices"><span class="stat-value" id="stat-highrisk">0</span><span class="stat-label" data-i18n="stats.high_risk">High Risk</span></div>
                 <div class="stat-card visibility-card" id="stat-visibility-card" data-requires-feature="traffic" data-i18n="stats.visibility_hint" title="SPAN"><span class="stat-value" id="stat-visibility">-</span><span class="stat-label" data-i18n="stats.hosts_visible">Hosts Visible</span></div>
             </section>
+            <div class="view-switch" id="event-view-switch" role="tablist" data-i18n-aria-label="console.views.label" aria-label="Alert view" hidden>
+                <button type="button" class="btn btn-accent" role="tab" aria-selected="true" data-event-view="list" data-i18n="console.views.list">Individual alerts</button>
+                <button type="button" class="btn" role="tab" aria-selected="false" data-event-view="groups" data-i18n="console.views.groups">Repeated alert groups</button>
+                <button type="button" class="btn" role="tab" aria-selected="false" data-event-view="priorities" data-i18n="console.views.priorities">Triage priorities</button>
+            </div>
             <details class="overview-details">
                 <summary><span data-i18n="console.shell.summary">Observation and review summary</span><span id="onboarding-summary" aria-live="polite" data-i18n="console.onboarding.unavailable">Installation checks unknown</span></summary>
                 <div class="onboarding-banner">

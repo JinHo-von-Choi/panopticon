@@ -65,8 +65,9 @@ class EveRepository:
                     )
                 if claimed is None:
                     raise StaleCheckpointError("EVE checkpoint was changed by another collector")
-                await conn.execute("""INSERT INTO eve_storage_usage(sensor_id,source_id)
-                                   VALUES($1,$2) ON CONFLICT DO NOTHING""", sensor_id, source_id)
+                if usage is None:
+                    await conn.execute("""INSERT INTO eve_storage_usage(sensor_id,source_id)
+                                       VALUES($1,$2) ON CONFLICT DO NOTHING""", sensor_id, source_id)
                 alert_ids = [identity for identity, record in prepared[0].items()
                              if record["event_type"] == "alert" and record.get("supported")]
                 reserved = await conn.fetch("""SELECT ingest_id,

@@ -236,6 +236,8 @@ class AuthMiddleware(BaseHTTPMiddleware):
             if not payload:
                 return await self._deny(request, "Invalid or expired token")
             request.state.user = payload
+            # 같은 요청의 역할 검사가 계정을 다시 조회하지 않도록 검증한 토큰을 남긴다.
+            request.state.verified_token = (token, payload)
 
         return await call_next(request)
 

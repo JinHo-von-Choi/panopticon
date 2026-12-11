@@ -15,10 +15,10 @@ def create_stats_router(stats_repo: TrafficStatsRepository, event_repo: EventRep
 
     @router.get("/summary")
     async def get_summary():
-        traffic = await stats_repo.summary()
-        critical = await event_repo.count(severity="CRITICAL")
-        warning = await event_repo.count(severity="WARNING")
-        info = await event_repo.count(severity="INFO")
+        # EVE 모드는 트래픽 수치를 내려주지 않으므로 트래픽 요약을 읽지 않는다.
+        traffic = {} if input_mode == "eve" else await stats_repo.summary()
+        counts = await event_repo.count_by_severity()
+        critical, warning, info = (counts.get(name, 0) for name in ("CRITICAL", "WARNING", "INFO"))
         visibility_data = _visibility.state.to_dict() if hasattr(_visibility, 'state') else {"level": "none", "distinct_src_macs": 0}
         return {
             "input_mode": input_mode,

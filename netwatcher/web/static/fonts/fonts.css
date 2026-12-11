@@ -1,7 +1,5 @@
 /* JetBrains Mono: 숫자·IP·식별자, Pretendard: 본문과 한글 */
-@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/JetBrainsMono-latin.woff2) format('woff2'); }
-@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 500; font-display: swap; src: url(/fonts/JetBrainsMono-latin.woff2) format('woff2'); }
-@font-face { font-family: 'Pretendard'; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/Pretendard-Regular.subset.woff2) format('woff2'); }
-@font-face { font-family: 'Pretendard'; font-style: normal; font-weight: 500; font-display: swap; src: url(/fonts/Pretendard-Medium.subset.woff2) format('woff2'); }
-@font-face { font-family: 'Pretendard'; font-style: normal; font-weight: 600; font-display: swap; src: url(/fonts/Pretendard-SemiBold.subset.woff2) format('woff2'); }
-@font-face { font-family: 'Pretendard'; font-style: normal; font-weight: 700; font-display: swap; src: url(/fonts/Pretendard-Bold.subset.woff2) format('woff2'); }
+/* 굵기는 두 단계만 내려받는다. 400~500은 Regular, 600~800은 SemiBold 파일로 그린다. */
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 400 500; font-display: swap; src: url(/fonts/JetBrainsMono-latin.woff2) format('woff2'); }
+@font-face { font-family: 'Pretendard'; font-style: normal; font-weight: 400 500; font-display: swap; src: url(/fonts/Pretendard-Regular.subset.woff2) format('woff2'); }
+@font-face { font-family: 'Pretendard'; font-style: normal; font-weight: 600 800; font-display: swap; src: url(/fonts/Pretendard-SemiBold.subset.woff2) format('woff2'); }

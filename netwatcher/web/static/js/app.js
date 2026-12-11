@@ -18,18 +18,31 @@ import { loadSupportProfile, loadProposals, loadObservation } from './modules/go
 import { closeEventDrawer, closeDeviceDrawer } from './core/detail-drawer.js';
 import { initConsole, loadConsoleState } from './modules/console.js';
 import { initOnboarding, loadOnboarding } from './modules/onboarding.js';
-import { initOverview, loadOverview } from './modules/overview.js';
+import { initOverview, loadOverview, overviewOpen } from './modules/overview.js';
+import { initEventViews, refreshEventViewButtons, setEventView } from './modules/event-views.js';
+import { readEventsUrl, applyEventsUrlFilters, restoringUrl } from './core/url-state.js';
 import { initReplay, loadReplay } from './modules/replay.js';
-import { loadCapabilities, featureEnabled } from './core/capabilities.js';
+import { loadCapabilities, featureEnabled, featureState } from './core/capabilities.js';
 import { initTheme } from './modules/theme.js';
-import { loadTopology, registerTopologyListeners } from './modules/topology.js';
-import { loadAgents, registerAgentListeners } from './modules/agents.js';
-import { loadObservability, registerObservabilityListeners } from './modules/observability.js';
 import { loadObservedAssets, registerObservedAssetListeners } from './modules/observed_assets.js';
-import { loadCompliance, registerComplianceListeners } from './modules/compliance.js';
-import { loadMitreMatrix, registerMitreListeners } from './modules/mitre.js';
-import { loadUsers } from './modules/users.js';
 import { formatTime, showToast } from './core/utils.js';
+
+// 자주 열지 않는 화면의 모듈은 그 탭을 처음 열 때 불러온다. 첫 화면에서는 받지 않는다.
+const LAZY_TABS = {
+    topology: () => import('./modules/topology.js').then(m => { m.registerTopologyListeners(); return m.loadTopology(); }),
+    agents: () => import('./modules/agents.js').then(m => { m.registerAgentListeners(); return m.loadAgents(); }),
+    observability: () => import('./modules/observability.js').then(m => { m.registerObservabilityListeners(); return m.loadObservability(); }),
+    compliance: () => import('./modules/compliance.js').then(m => { m.registerComplianceListeners(); return m.loadCompliance(); }),
+    mitre: () => import('./modules/mitre.js').then(m => { m.registerMitreListeners(); return m.loadMitreMatrix(); }),
+    users: () => import('./modules/users.js').then(m => m.loadUsers()),
+};
+
+function openLazyTab(name) {
+    LAZY_TABS[name]().catch(error => {
+        console.error('Failed to load screen', name, error);
+        showToast(window.i18next.t('console.shell.server_failed'), '', 'WARNING');
+    });
+}
 
 var ws = null;
 var statsInterval = null;
@@ -41,11 +54,15 @@ async function initApp() {
     document.getElementById("btn-logout").style.display = getAuthToken() ? "" : "none";
     await loadCapabilities();
     showScreenTitle();
+    refreshEventViewButtons();
+    // 주소에 남은 보기·필터·경보를 복원한다.
+    const linked = readEventsUrl();
+    applyEventsUrlFilters(linked);
 
     await Promise.all([
         loadStats(),
-        loadEvents(0),
-        loadDevices(),
+        loadEvents(linked?.page || 0),
+        devicesSupported() ? loadDevices() : Promise.resolve(),
         featureEnabled('engines') ? populateEngineFilter() : Promise.resolve(),
         featureEnabled('ai-analyzer') ? initAiAnalyzerTab() : Promise.resolve()
     ]);
@@ -53,15 +70,24 @@ async function initApp() {
     connectWS();
     loadConsoleState();
     loadOnboarding();
-    loadOverview();
+    if (overviewOpen()) loadOverview();
     if (!statsInterval) statsInterval = setInterval(() => {
         if (!document.hidden) { loadStats(); loadConsoleState();
-            if (document.getElementById("tab-events").classList.contains("active")) loadOverview();
+            if (document.getElementById("tab-events").classList.contains("active") && overviewOpen()) loadOverview();
         }
     }, 30000);
     seedFreshness();
     startFreshnessClock();
     openLinkedScreen();
+    if (linked) {
+        setEventView(linked.view, { notify: false });
+        if (linked.event) window.showEventDetail(linked.event);
+    }
+}
+
+/** 장치 수집이 없는 구성(EVE)에서는 장치 목록을 읽지 않는다. */
+function devicesSupported() {
+    return featureState('devices').state !== 'unsupported';
 }
 
 /** 현재 화면 이름을 상단 바에 표시한다. */
@@ -72,7 +98,7 @@ function showScreenTitle() {
 
 /** 주소의 해시가 가리키는 화면을 연다. 이 구성에서 숨긴 화면은 열지 않는다. */
 function openLinkedScreen() {
-    const name = decodeURIComponent(location.hash.slice(1));
+    const name = decodeURIComponent(location.hash.slice(1).split('?')[0]);
     if (!name || name === 'events') return;
     const tab = [...document.querySelectorAll('.tab[data-tab]')].find(item => item.dataset.tab === name);
     if (tab && tab.style.display !== 'none') tab.click();
@@ -97,7 +123,12 @@ function startFreshnessClock() {
     const el = document.getElementById("clock");
     if (!el || freshnessInterval) return;
 
+    // 포매터는 언어가 바뀔 때만 새로 만들고, 표시할 글이 같으면 화면을 건드리지 않는다. 탭이 숨어 있으면 건너뛴다.
+    let formatter = null;
+    let formatterLanguage = null;
+    let shownAt = undefined;
     const render = () => {
+        if (document.hidden) return;
         const t = (key, options) => window.i18next.t('console.shell.' + key, options);
         if (lastDataAt === null) {
             el.textContent = "";
@@ -105,19 +136,29 @@ function startFreshnessClock() {
             return;
         }
         const seconds = Math.max(0, Math.floor((Date.now() - lastDataAt) / 1000));
-        const relative = new Intl.RelativeTimeFormat(window.i18next.language, { style: 'narrow', numeric: 'always' });
+        if (formatterLanguage !== window.i18next.language) {
+            formatterLanguage = window.i18next.language;
+            formatter = new Intl.RelativeTimeFormat(formatterLanguage, { style: 'narrow', numeric: 'always' });
+            shownAt = undefined;
+        }
+        const relative = formatter;
         const when = seconds < 60 ? relative.format(-seconds, 'second')
             : seconds < 3600 ? relative.format(-Math.floor(seconds / 60), 'minute')
             : seconds < 86400 ? relative.format(-Math.floor(seconds / 3600), 'hour')
             : relative.format(-Math.floor(seconds / 86400), 'day');
-        el.textContent = t('last_alert', { when, interpolation: { escapeValue: false } });
+        const text = t('last_alert', { when, interpolation: { escapeValue: false } });
+        if (text === el.textContent && shownAt === lastDataAt) return;
+        el.textContent = text;
         el.title = formatTime(lastDataAt);
+        shownAt = lastDataAt;
     };
 
     render();
     freshnessInterval = setInterval(render, 1000);
+    document.addEventListener('visibilitychange', render);
 }
 
+let wsRetry = 0;
 function connectWS() {
     if (ws) ws.close();
     const token = getAuthToken();
@@ -129,12 +170,18 @@ function connectWS() {
     ws = new WebSocket(wsUrl);
     const connection = ws;
     let gapRefresh = null;
-    ws.onopen = () => document.getElementById("connection-status").className = "status-dot connected";
+    ws.onopen = () => {
+        wsRetry = 0;
+        document.getElementById("connection-status").className = "status-dot connected";
+    };
     ws.onclose = event => {
         if (ws !== connection) return;
         document.getElementById("connection-status").className = "status-dot disconnected";
         if (event.code === 1008) { handleUnauthorized(); return; }
-        if (isAuthEnabled()) setTimeout(connectWS, 3000);
+        if (!isAuthEnabled()) return;
+        // 서버가 내려가 있을 때 3초마다 두드리지 않도록 간격을 60초까지 늘린다.
+        const delay = Math.min(60000, 3000 * 2 ** wsRetry++) * (0.8 + Math.random() * 0.4);
+        setTimeout(connectWS, delay);
     };
     ws.onmessage = (e) => {
         if (ws !== connection || !isAuthEnabled()) return;
@@ -154,6 +201,22 @@ function connectWS() {
 
 // Global UI Helpers
 window.closeModal = closeEventDrawer;
+
+// 뒤로·앞으로 가기로 이전 보기·필터·경보 상태로 돌아간다.
+window.addEventListener('popstate', () => {
+    const linked = readEventsUrl();
+    const name = location.hash.slice(1).split('?')[0] || 'events';
+    if (name !== 'events' || !isAuthEnabled()) return;
+    restoringUrl(async () => {
+        if (!document.getElementById('tab-events').classList.contains('active'))
+            document.querySelector('.tab[data-tab="events"]')?.click();
+        applyEventsUrlFilters(linked || { params: new URLSearchParams(), view: 'list', page: 0, event: null });
+        setEventView(linked?.view || 'list', { notify: false });
+        await loadEvents(linked?.page || 0);
+        if (linked?.event) await window.showEventDetail(linked.event);
+        else closeEventDrawer();
+    });
+});
 window.closeDeviceModal = closeDeviceDrawer;
 
 function registerListeners() {
@@ -171,12 +234,7 @@ function registerListeners() {
     registerIncidentListeners();
     registerDefenseListeners();
     registerHuntListeners();
-    registerTopologyListeners();
-    registerAgentListeners();
-    registerObservabilityListeners();
     registerObservedAssetListeners();
-    registerComplianceListeners();
-    registerMitreListeners();
 
     // Tabs
     document.querySelectorAll(".tab").forEach(tab => {
@@ -193,13 +251,8 @@ function registerListeners() {
             history.replaceState(null, '', target === 'events' ? location.pathname + location.search : '#' + target);
             
             if (target === "events")       loadEvents(0);
-            if (target === "devices")      { loadDevices(); loadObservedAssets(0); }
-            if (target === "users")        loadUsers();
-            if (target === "topology")     loadTopology();
-            if (target === "agents")       loadAgents();
-            if (target === "observability") loadObservability();
-            if (target === "compliance")   loadCompliance();
-            if (target === "mitre")        loadMitreMatrix();
+            if (target === "devices")      { if (devicesSupported()) loadDevices(); loadObservedAssets(0); }
+            if (target in LAZY_TABS)       openLazyTab(target);
             if (target === "traffic")      loadCharts();
             if (target === "engines")      loadEngines();
             if (target === "incidents")    loadIncidents();
@@ -225,6 +278,15 @@ function registerListeners() {
         severityFilter.value = severityFilter.value === card.dataset.filterSeverity ? '' : card.dataset.filterSeverity;
         severityFilter.dispatchEvent(new Event('change'));
     }));
+
+    initEventViews();
+    // '/'를 누르면 경보 검색란으로 간다.
+    document.addEventListener('keydown', event => {
+        if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.target.closest('input, select, textarea, dialog') || !document.getElementById('tab-events').classList.contains('active')) return;
+        event.preventDefault();
+        document.getElementById('filter-search')?.focus();
+    });
 
     // J/K로 목록의 이전·다음 사건을 연다.
     document.addEventListener('keydown', event => {
@@ -309,7 +371,12 @@ function registerListeners() {
     });
     document.getElementById("bl-filter-type")?.addEventListener("change", () => loadBlocklist(0));
     document.getElementById("bl-filter-source")?.addEventListener("change", () => loadBlocklist(0));
-    document.getElementById("bl-search")?.addEventListener("input", () => loadBlocklist(0));
+    // 차단 목록 검색은 입력이 300ms 멈춘 뒤에 한 번만 조회한다.
+    let blocklistSearch = 0;
+    document.getElementById("bl-search")?.addEventListener("input", () => {
+        clearTimeout(blocklistSearch);
+        blocklistSearch = setTimeout(() => loadBlocklist(0), 300);
+    });
 
     // Whitelist
     registerWhitelistListeners();

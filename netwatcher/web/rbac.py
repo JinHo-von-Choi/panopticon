@@ -85,10 +85,14 @@ def require_role(*roles: Role):
             raise HTTPException(status_code=401, detail="Missing or invalid Authorization header")
 
         from netwatcher.web.auth import AuthStateUnavailable
-        try:
-            payload = await auth_manager.verify_token_async(auth_header[7:])
-        except AuthStateUnavailable:
-            raise HTTPException(503,'Account verification unavailable') from None
+        verified = getattr(request.state, "verified_token", None)
+        if verified is not None and verified[0] == auth_header[7:]:
+            payload = verified[1]
+        else:
+            try:
+                payload = await auth_manager.verify_token_async(auth_header[7:])
+            except AuthStateUnavailable:
+                raise HTTPException(503,'Account verification unavailable') from None
         if payload is None:
             raise HTTPException(status_code=401, detail="Invalid or expired token")
 

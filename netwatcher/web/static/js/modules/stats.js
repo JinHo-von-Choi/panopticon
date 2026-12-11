@@ -3,11 +3,13 @@
  */
 
 import { authFetch } from '../core/api.js';
+import { ensureChart, drawChart } from '../core/chart-loader.js';
 
 var trafficChart = null;
 var severityChart = null;
 var protocolChart = null;
 var enginesChart = null;
+var lastProtocolCounts = null;
 
 /**
  * 스타일시트에 정의된 디자인 토큰 값을 읽는다.
@@ -57,8 +59,12 @@ export async function loadStats() {
             }
         }
         
-        // 프로토콜 분포 업데이트를 위해 데이터 전달
-        if (data.protocol_counts) renderProtocolChart(data.protocol_counts);
+        // 프로토콜 분포는 트래픽 화면이 열려 있을 때만 그린다. 닫혀 있으면 값만 보관한다.
+        lastProtocolCounts = data.protocol_counts || null;
+        if (lastProtocolCounts && trafficVisible()) {
+            await ensureChart();
+            renderProtocolChart(lastProtocolCounts);
+        }
     } catch (e) { console.error("Failed to load stats", e); }
 }
 
@@ -100,8 +106,14 @@ export function bumpSeverityCounter(severity) {
     updateCounter(id, (Number.isNaN(current) ? 0 : current) + 1);
 }
 
+function trafficVisible() {
+    return Boolean(document.getElementById("tab-traffic")?.classList.contains("active"));
+}
+
 export async function loadCharts() {
     try {
+        await ensureChart();
+        if (lastProtocolCounts) renderProtocolChart(lastProtocolCounts);
         const [trafficResp, trendsResp] = await Promise.all([
             authFetch("/api/stats/traffic?minutes=60"),
             authFetch("/api/stats/trends?hours=24")
@@ -122,8 +134,7 @@ export async function loadCharts() {
 function renderTrafficChart(data, windowSeconds) {
     const ctx = document.getElementById('chart-traffic')?.getContext('2d');
     if (!ctx) return;
-    if (trafficChart) trafficChart.destroy();
-    trafficChart = new Chart(ctx, {
+    trafficChart = drawChart(trafficChart, ctx, {
         type: 'line',
         data: {
             labels: data.map(d => new Date(d.timestamp).toLocaleTimeString()),
@@ -143,10 +154,9 @@ function renderTrafficChart(data, windowSeconds) {
 function renderSeverityChart(data) {
     const ctx = document.getElementById('chart-severity')?.getContext('2d');
     if (!ctx) return;
-    if (severityChart) severityChart.destroy();
     const counts = { CRITICAL: 0, WARNING: 0, INFO: 0 };
     Object.keys(data || {}).forEach(sev => { counts[sev] = data[sev]; });
-    severityChart = new Chart(ctx, {
+    severityChart = drawChart(severityChart, ctx, {
         type: 'doughnut',
         data: {
             labels: ['Critical', 'Warning', 'Info'],
@@ -162,10 +172,9 @@ function renderSeverityChart(data) {
 function renderProtocolChart(data) {
     const ctx = document.getElementById('chart-protocols')?.getContext('2d');
     if (!ctx) return;
-    if (protocolChart) protocolChart.destroy();
     const labels = Object.keys(data);
     const values = Object.values(data);
-    protocolChart = new Chart(ctx, {
+    protocolChart = drawChart(protocolChart, ctx, {
         type: 'pie',
         data: {
             labels: labels,
@@ -181,10 +190,9 @@ function renderProtocolChart(data) {
 function renderEnginesChart(data) {
     const ctx = document.getElementById('chart-engines')?.getContext('2d');
     if (!ctx) return;
-    if (enginesChart) enginesChart.destroy();
     const labels = Object.keys(data || {}).slice(0, 10);
     const values = Object.values(data || {}).slice(0, 10);
-    enginesChart = new Chart(ctx, {
+    enginesChart = drawChart(enginesChart, ctx, {
         type: 'bar',
         data: {
             labels: labels,

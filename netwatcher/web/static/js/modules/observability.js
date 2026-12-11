@@ -1,5 +1,6 @@
 /** 관측 대시보드. 모든 패널이 같은 기간과 기준 시각(as_of)을 쓴다. */
 import { authFetch } from '../core/api.js';
+import { ensureChart } from '../core/chart-loader.js';
 import { formatShortTime, formatTime, markEmptyState } from '../core/utils.js';
 
 const RANGES = { '15m': 900, '1h': 3600, '6h': 21600, '24h': 86400, '7d': 604800, '30d': 2592000 };
@@ -244,6 +245,7 @@ async function refresh() {
         const response = await authFetch('/api/observability/query?' + params);
         if (!response?.ok) throw new Error(String(response?.status));
         const body = await response.json();
+        await ensureChart();
         if (current !== sequence) return;
         lastRange = body;
         for (const [name, result] of Object.entries(body.panels)) renderPanel(name, result, body);

@@ -6,7 +6,7 @@ import asyncio
 import logging
 import time
 from collections import defaultdict
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Request, WebSocket, WebSocketDisconnect, Depends, HTTPException
@@ -56,7 +56,8 @@ def create_ws_router(
         # IP당 동시 연결 수 제한
         if ws_connections_per_ip[client_ip] >= _WS_MAX_CONNECTIONS_PER_IP:
             logger.warning("WebSocket connection limit exceeded for %s", client_ip)
-            await websocket.close(code=1008)
+            # 인증 실패(1008)와 구분한다. 브라우저는 1013을 받으면 로그아웃하지 않고 나중에 다시 연결한다.
+            await websocket.close(code=1013)
             return
 
         await websocket.accept()
@@ -177,8 +178,11 @@ def create_events_router(
         case_owner_id: UUID | None = Query(None),
         case_status: Literal["open", "investigating", "closed"] | None = Query(None),
     ):
-        events = await event_repo.list_recent(limit=limit, offset=offset, severity=severity, engine=engine, since=since, until=until, search=q, source_ip=source_ip, case_owner=case_owner, case_owner_id=case_owner_id, case_status=case_status)
-        total = await event_repo.count(severity=severity, engine=engine, since=since, until=until, search=q, source_ip=source_ip, case_owner=case_owner, case_owner_id=case_owner_id, case_status=case_status)
+        filters: dict[str, Any] = dict(severity=severity, engine=engine, since=since, until=until, search=q, source_ip=source_ip,
+                       case_owner=case_owner, case_owner_id=case_owner_id, case_status=case_status)
+        # 목록과 총건수는 서로 다른 연결에서 동시에 조회한다.
+        events, total = await asyncio.gather(event_repo.list_recent(limit=limit, offset=offset, **filters),
+                                             event_repo.count(**filters))
         # 목록에서도 봉투를 함께 준다 — 목록에서 "근거 없는 탐지"를 걸러낼 수 있어야 한다
         return {"events": [_with_evidence(e) for e in events], "total": total}
 

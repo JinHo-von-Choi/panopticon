@@ -1,4 +1,4 @@
-"""저장된 기록으로 토폴로지와 위험도를 주기적으로 다시 만든다.
+"""저장된 기록으로 토폴로지와 위험도를 다시 만든다. 화면이 요청할 때만 만들고 interval 동안 재사용한다.
 
 콘솔은 센서 메모리를 볼 수 없으므로, 콘솔이 읽을 수 있는 영속 기록만 쓴다.
 재시작해도 같은 기록에서 같은 그래프를 다시 만든다.
@@ -47,7 +47,7 @@ class TopologyBuilder:
         self.interval, self.window_hours, self.max_rows = interval, window_hours, max_rows
         self.last_built: float | None = None
         self.truncated = False
-        self._task: asyncio.Task | None = None
+        self._lock = asyncio.Lock()
 
     async def rebuild(self) -> None:
         pool = getattr(self.database, "_pool", None)
@@ -106,20 +106,15 @@ class TopologyBuilder:
                 seen += 1
         return seen
 
-    async def _run(self) -> None:
-        while True:
+    async def ensure_fresh(self) -> None:
+        """마지막으로 만든 지 interval이 지났으면 다시 만든다. 동시에 들어온 요청은 한 번만 만든다."""
+        if self.last_built is not None and time.time() - self.last_built < self.interval:
+            return
+        async with self._lock:
+            if self.last_built is not None and time.time() - self.last_built < self.interval:
+                return
             try:
                 await self.rebuild()
             except Exception as exc:
+                # 실패하면 직전 그래프를 그대로 보여 준다. 다음 요청에서 다시 만든다.
                 logger.warning("Topology rebuild failed (%s)", type(exc).__name__)
-            await asyncio.sleep(self.interval)
-
-    def start(self) -> None:
-        if self._task is None or self._task.done():
-            self._task = asyncio.create_task(self._run())
-
-    async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            await asyncio.gather(self._task, return_exceptions=True)
-            self._task = None

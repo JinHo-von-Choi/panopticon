@@ -124,7 +124,11 @@ button.stat-card { cursor: pointer; }
 #tab-events .table-wrapper { max-height: max(320px, calc(100vh - 290px)); overflow: auto; }
 #tab-events .table-wrapper td { padding-block: 5px; white-space: nowrap; }
 #tab-events .table-wrapper td:nth-child(4) { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
-body.drawer-docked #tab-events :is(th, td):nth-last-child(-n+2) { display: none; }
+/* 상세 패널을 붙이면 패널에도 나오는 목적지와 작업 열을 빼고, 담당·상태 열은 남긴다. */
+body.drawer-docked #tab-events :is(th, td):is(:nth-child(6), :last-child) { display: none; }
+/* 담당·상태와 판정 배지는 좁으면 두 줄로 나눠 제목 열 폭을 지킨다. */
+#tab-events .table-wrapper td[data-case-cell] { white-space: normal; min-width: 9.5rem; max-width: 15rem; line-height: 1.5; }
+#tab-events .table-wrapper td[data-case-cell] .badge-sev { font-size: .85em; padding: .05em .45em; }
 [data-authorized="false"] { color: var(--warning); font-weight: 600; }
 :where(input:not([type=checkbox], [type=radio], [type=file], [type=range]), textarea) { background: var(--surface2); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 10px; font: inherit; }
 :where(input, textarea)::placeholder { color: var(--text-dim); opacity: .75; }
@@ -305,3 +309,9 @@ tr.selected td { background: var(--table-row-selected); }
 .proposal-create-form {display:grid;gap:var(--space-3,12px);max-width:640px;margin-block:16px;padding:16px;border:1px solid var(--border-color);}
 .proposal-create-form[hidden] {display:none;}
 .proposal-create-form input,.proposal-create-form textarea {width:100%;min-width:0;box-sizing:border-box;}
+
+/* 경보 화면 보기 전환. 묶음·우선순위 보기에서는 개별 목록을 숨기고 그 패널만 보여 준다. */
+.view-switch { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.view-switch[hidden] { display: none; }
+#tab-events[data-event-view="groups"] :is(.overview-details, .toolbar:not(#event-groups-panel .toolbar), .case-queue-toolbar, .table-wrapper, #events-pagination),
+#tab-events[data-event-view="priorities"] :is(#event-groups-panel, .toolbar, .case-queue-toolbar, .table-wrapper, #events-pagination) { display: none; }

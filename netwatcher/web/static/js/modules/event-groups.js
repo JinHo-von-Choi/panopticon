@@ -15,16 +15,20 @@ export async function loadEventGroup(ev, container, offset = 0) {
             container.innerHTML = '';
             return;
         }
+        // 지금 보는 경보 다음으로, 같은 묶음에서 판정 기록이 없는 경보로 바로 넘어간다.
+        const nextUnreviewed = data.events.find(event => !event.recorded_decision && String(event.id) !== String(ev.id));
         container.innerHTML = ('<h3>' + L('반복 경보') + '</h3>') +
             `<p>${esc(formatTime(data.window.start))}${L('부터 1시간 ·')} ${esc(data.total)}${L('건 · 판정 기록 없음')} ${esc(data.without_review)}${L('건 · 미종결')} ${esc(data.not_closed)}${L('건')}</p>` +
             ('<p class="scope-note">' + L('같은 센서·규칙·주소·MAC 정보·서비스의 경보입니다. MAC 정보가 없으면 같은 장치인지 확인할 수 없습니다. 업무 판정과 담당자는 경보별로 적용됩니다. 기록된 판정의 현재 유효 여부는 해당 경보를 열어 확인하세요.') + '</p>') +
             (!data.addresses_complete ? ('<p>' + L('주소 정보가 부족해 이 경보만 표시합니다.') + '</p>') : '') +
             data.events.map(event => `<div class="work-schedule-card"><button class="btn" data-group-event="${esc(event.id)}">${esc(formatTime(event.timestamp))} · ${esc(event.severity)} ${L('· 경보 #')}${esc(event.id)}</button><p>${esc(event.owner || L('미배정'))} · ${esc(({open:L('미처리'),investigating:L('조사 중'),closed:L('종결')})[event.status] || event.status)} · ${event.recorded_decision ? L('판정 기록 있음') : L('판정 기록 없음')}</p></div>`).join('') +
             '<div class="review-actions">' +
+            (nextUnreviewed ? ('<button class="btn btn-accent" data-group-next-unreviewed="' + esc(nextUnreviewed.id) + '">' + L('다음 판정 기록 없는 경보') + '</button>') : '') +
             (offset > 0 ? ('<button class="btn" data-group-prev>' + L('이전 경보') + '</button>') : '') +
             (offset + data.events.length < data.total ? ('<button class="btn" data-group-next>' + L('다음 경보') + '</button>') : '') +
             ('<button class="btn" data-group-refresh>' + L('새로고침') + '</button></div>');
         container.querySelectorAll('[data-group-event]').forEach(button => button.addEventListener('click', () => window.showEventDetail(Number(button.dataset.groupEvent))));
+        container.querySelector('[data-group-next-unreviewed]')?.addEventListener('click', event => window.showEventDetail(Number(event.currentTarget.dataset.groupNextUnreviewed)));
         container.querySelector('[data-group-prev]')?.addEventListener('click', () => loadEventGroup(ev, container, Math.max(0, offset - 50)));
         container.querySelector('[data-group-next]')?.addEventListener('click', () => loadEventGroup(ev, container, offset + 50));
         container.querySelector('[data-group-refresh]')?.addEventListener('click', () => loadEventGroup(ev, container, offset));
@@ -45,7 +49,12 @@ export function initGroupList() {
     document.getElementById('group-period-start').value = localInput(start);
     document.getElementById('group-period-end').value = localInput(end);
     panel.addEventListener('toggle', () => {
-        if (panel.open && !panel.dataset.loaded) loadGroupList();
+        if (!panel.open || panel.dataset.loaded) return;
+        // 처음 펼친 시점부터 지난 24시간을 기본 기간으로 쓴다.
+        const now = new Date();
+        document.getElementById('group-period-start').value = localInput(new Date(now.getTime() - 24*60*60*1000));
+        document.getElementById('group-period-end').value = localInput(now);
+        loadGroupList();
     });
     document.getElementById('group-period-load').addEventListener('click', () => loadGroupList());
 }

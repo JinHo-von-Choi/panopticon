@@ -82,8 +82,9 @@ class EventGroups:
             CASE WHEN r.record->>'src_ip' IS NULL OR r.record->>'dest_ip' IS NULL
                  THEN r.ingest_id::text ELSE NULL END)'''
         async with self.db.pool.acquire() as conn, conn.transaction(isolation='repeatable_read', readonly=True):
-            count = await conn.fetchval('''SELECT count(*) FROM eve_records r JOIN events e ON e.id=r.event_id
-                WHERE r.event_type='alert' AND r.observed_at>=$1 AND r.observed_at<$2''',
+            # 상한을 넘는지만 알면 되므로 50,001건째에서 세기를 멈춘다. 상한 이하이면 정확한 건수다.
+            count = await conn.fetchval('''SELECT count(*) FROM (SELECT 1 FROM eve_records r JOIN events e ON e.id=r.event_id
+                WHERE r.event_type='alert' AND r.observed_at>=$1 AND r.observed_at<$2 LIMIT 50001) capped''',
                 start.isoformat(), end.isoformat())
             if count > 50000:
                 raise ReviewConflict('group_period_capacity')

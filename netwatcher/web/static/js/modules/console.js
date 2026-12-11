@@ -1,5 +1,6 @@
 import { L } from '../core/utils.js';
 import { authFetch } from '../core/api.js';
+import { fetchHealth } from '../core/health.js';
 import { closeEventDrawer } from '../core/detail-drawer.js';
 
 const t = key => window.i18next?.t(`console.${key}`) || key;
@@ -16,7 +17,7 @@ export async function loadConsoleState() {
     label.removeAttribute('data-i18n');
     reason.removeAttribute('data-i18n');
     try {
-        const response = await authFetch('/api/health');
+        const response = await fetchHealth();
         // 요청 제한은 수집 상태와 무관하다. 마지막으로 확인한 상태를 유지한다.
         if (response.status === 429) return;
         if (!response.ok) throw new Error('state unavailable');

@@ -154,6 +154,7 @@
   "이벤트 수": "Events",
   "이전": "Previous",
   "이전 경보": "Previous alert",
+  "다음 판정 기록 없는 경보": "Next alert without a review",
   "이전 경보 다시 조회": "Reload earlier alerts",
   "이전 경보 새로고침": "Refresh earlier alerts",
   "이전 경보를 불러오지 못했습니다.": "Could not load earlier alerts.",
@@ -861,6 +862,12 @@
     "enabled": "Enabled"
   },
   "console": {
+    "views": {
+      "label": "Alert view",
+      "list": "Individual alerts",
+      "groups": "Repeated alert groups",
+      "priorities": "Triage priorities"
+    },
     "shell": {"settings": "Settings", "nav_investigate": "Investigate", "nav_assets": "Assets", "nav_detect": "Detect", "nav_observe": "Insights", "nav_admin": "Admin", "summary": "Observation and review summary", "last_alert": "Last alert {{when}}", "no_alert": "No alerts received", "key_hint": "J/K moves between alerts", "rate_limited_title": "Too many requests", "rate_limited": "The screen will refresh again shortly.", "severity_filter": "Show only this severity", "per_page": "{{count}} / page", "since": "Since", "until": "Until", "prev": "Prev", "next": "Next", "detail": "Detail", "empty_kind": {"unsupported": "Not supported", "unconfigured": "Setup needed", "empty": "No records", "failed": "Load failed"}, "loading": "Loading…", "event_not_found": "Event not found.", "export_failed": "Export failed.", "required_device": "MAC address and nickname are required.", "registration_failed": "Registration failed.", "login_failed": "Login failed.", "server_failed": "Could not reach the server.", "profile_full": "Full", "profile_limited": "Limited (read-only)", "enforcement": "Enforcement backend", "none": "None", "protocol_distribution": "Protocol Distribution", "type_mobile": "Mobile", "type_printer": "Printer", "type_router": "Router", "type_server": "Server", "type_unknown": "Unknown", "all_devices": "All Devices", "registered": "Registered", "unregistered": "Unregistered", "register_device": "Register Device", "risk": "Risk", "type": "Type", "nickname": "Nickname", "vendor": "Vendor", "hostname": "Hostname", "first_seen": "First Seen", "last_seen": "Last Seen", "packets": "Packets", "actions": "Actions", "all_types": "All Types", "export_ecs": "Export ECS", "playbook_title": "Response playbook", "playbook_manual": "Not run automatically. The analyst carries out these steps.", "step_enrich": "Look up address details", "step_notify": "Notify the owner", "step_document": "Write the incident report", "step_contain": "Review containment", "extract_files": "Find files in packets", "extract_failed": "Could not extract files. Check that tshark is installed.", "extract_empty": "No transferred files found in the packets.", "scope_profile": "Shows what this tool actually does. Resolve anything outside the support contract before deploying.", "scope_observation": "No alerts does not mean no problems. This separates what was observed from what was not.", "search_devices": "Search devices..."},
     "observation_state": {"observed": "Observing", "partial": "Partial coverage", "stale": "Observation delayed", "unknown": "Unknown"},
     "eve_scope": "Only the registered Suricata EVE files are observed. Check packet loss in Suricata.",
@@ -1366,7 +1373,8 @@
       "owner_unknown": "Owner and work unconfirmed",
       "no_relations": "No relationships in current alert evidence. Verify sensor placement and input.",
       "relationship_scope": "Shows alert destinations and at most the first flow. This is not a full asset map or new-relationship determination. Select to inspect the evidence.",
-      "unavailable": "Query failed; scope cannot be established."
+      "unavailable": "Query failed; scope cannot be established.",
+      "loading": "Loading the summary."
     },
     "proposals": {
       "title": "Configuration proposals",
@@ -1470,7 +1478,12 @@
       "history_peer": "Communication scope at review",
       "history_limit": "Approved byte limit",
       "history_role": "Asset role at review",
-      "history_work": "Work schedule used for review"
+      "history_work": "Work schedule used for review",
+      "list_unreviewed": "Unreviewed",
+      "list_expired": "Review expired",
+      "reload_keep": "Load latest review (keep my entry)",
+      "draft_kept": "Your entry is kept.",
+      "read_only": "Only administrator accounts can record a review. This account can view only."
     },
     "case_workflow": {
       "title": "Assignment and handover",
@@ -1510,7 +1523,10 @@
       "account_disabled": "The assigned account is disabled. Confirm who will continue the investigation.",
       "label_only": "This owner is a display name and is not linked to an individual account.",
       "accounts_unavailable": "Assigned accounts could not be loaded. Refresh the handover to try again.",
-      "disabled": "Disabled"
+      "disabled": "Disabled",
+      "reload_keep": "Load latest handoff (keep my entry)",
+      "draft_kept": "Your entry is kept.",
+      "read_only": "Only administrator accounts can change the owner and status. This account can view only."
     },
     "case_queue": {
       "status": "Filter case status",

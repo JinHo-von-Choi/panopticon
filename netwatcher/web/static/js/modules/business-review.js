@@ -3,6 +3,8 @@ import { authFetch, canConfigure } from '../core/api.js';
 import { esc, formatTime } from '../core/utils.js';
 
 const t = (key, options = {}) => window.i18next.t('console.business_review.' + key, options);
+// 다시 조회할 때 입력 중이던 판정을 잃지 않도록 패널별로 잠시 보관한다.
+const drafts = new WeakMap();
 const decisions = ['investigate', 'insufficient_evidence', 'expected_backup', 'approved_maintenance'];
 const normal = decision => ['expected_backup', 'approved_maintenance'].includes(decision);
 
@@ -29,8 +31,9 @@ export async function loadBusinessReview(event, panel) {
         <p class="scope-hint">${esc(t('scope'))}</p>
         <button type="button" class="btn" data-review-refresh>${esc(t('refresh'))}</button>`;
     panel.querySelector('[data-review-refresh]').addEventListener('click', () => loadBusinessReview(event, panel));
-    const history = document.createElement('section');
-    history.innerHTML = `<h4>${esc(t('history_title'))}</h4><p class="scope-hint">${esc(t('history_scope'))}</p>
+    // 이력은 펼쳤을 때 처음 불러온다.
+    const history = document.createElement('details');
+    history.innerHTML = `<summary>${esc(t('history_title'))}</summary><p class="scope-hint">${esc(t('history_scope'))}</p>
         <ol class="case-history"></ol><p data-history-message role="status"></p>
         <button type="button" class="btn" data-history-more hidden>${esc(t('history_more'))}</button>`;
     panel.append(history);
@@ -64,8 +67,16 @@ export async function loadBusinessReview(event, panel) {
         } finally { more.disabled = false; }
     }
     more.addEventListener('click', loadHistory);
-    loadHistory();
-    if (!canConfigure()) return;
+    let historyStarted = false;
+    history.addEventListener('toggle', () => { if (history.open && !historyStarted) { historyStarted = true; loadHistory(); } });
+    if (!canConfigure()) {
+        // 저장은 관리자만 할 수 있다. 폼을 숨긴 이유를 알린다.
+        const notice = document.createElement('p');
+        notice.className = 'scope-hint';
+        notice.textContent = t('read_only');
+        panel.append(notice);
+        return;
+    }
     const availableDecisions = event.metadata?.external_eve ? decisions : decisions.filter(value => !normal(value));
     const form = document.createElement('form');
     form.className = 'business-review-form';
@@ -94,26 +105,50 @@ export async function loadBusinessReview(event, panel) {
         form.querySelector('[data-normal-fields]').hidden = !required;
         maximum.required = required; hours.required = required;
     }
+    const draft = drafts.get(panel);
+    if (draft) {
+        drafts.delete(panel);
+        if (availableDecisions.includes(draft.decision)) select.value = draft.decision;
+        note.value = draft.note; hours.value = draft.hours; maximum.value = draft.maximum;
+        form.querySelector('[data-review-result]').textContent = t('draft_kept');
+    }
     select.addEventListener('change', updateFields); updateFields();
+    function offerReload(result) {
+        const button = document.createElement('button');
+        button.type = 'button'; button.className = 'btn'; button.textContent = t('reload_keep');
+        button.addEventListener('click', () => {
+            drafts.set(panel, {decision: select.value, note: note.value, hours: hours.value, maximum: maximum.value});
+            loadBusinessReview(event, panel);
+        });
+        result.append(' ', button);
+    }
     form.addEventListener('submit', async submit => {
         submit.preventDefault();
         const result = form.querySelector('[data-review-result]');
         const payload = {decision: select.value, note: note.value.trim(), expected_version: review?.version || 0,
                          valid_hours: normal(select.value) ? Number(hours.value) : 24,
                          max_bytes: normal(select.value) ? Number(maximum.value) : null};
-        form.querySelector('fieldset').disabled = true;
+        const fieldset = form.querySelector('fieldset');
+        fieldset.disabled = true;
         result.textContent = t('saving');
+        let saved = false;
         try {
             const response = await authFetch(`/api/events/${event.id}/business-review`, {
                 method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)});
             if (!response?.ok) {
-                const error = await response?.json();
+                const error = await response?.json().catch(() => ({}));
                 result.textContent = response?.status === 409 ? t('reasons.' + error.detail) + ' ' + t('reload_first') : t('unknown_result');
+                offerReload(result);
                 return;
             }
+            saved = true;
+            window.dispatchEvent(new CustomEvent('nw-review-updated', {detail: {id: event.id, decision: payload.decision}}));
             await loadBusinessReview(event, panel);
         } catch {
-            if (panel.isConnected) result.textContent = t('unknown_result');
+            if (panel.isConnected) { result.textContent = t('unknown_result'); offerReload(result); }
+        } finally {
+            // 저장하지 못했으면 입력을 그대로 두고 다시 고칠 수 있게 한다.
+            if (!saved && panel.isConnected) fieldset.disabled = false;
         }
     });
 }

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import ipaddress
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from netwatcher.inventory.topology_mapper import TopologyMapper
 from netwatcher.inventory.dynamic_risk import DynamicRiskScorer
@@ -21,12 +21,20 @@ def _is_internal(address: str) -> bool:
         return False
 
 
+def _refresh_dependency(refresh):
+    async def dependency() -> None:
+        await refresh()
+    return dependency
+
+
 def create_topology_router(
     topology_mapper: TopologyMapper,
     risk_scorer: DynamicRiskScorer,
+    refresh=None,
 ) -> APIRouter:
-    """토폴로지/위험도 라우터를 생성한다."""
-    router = APIRouter(prefix="/topology", tags=["topology"])
+    """토폴로지/위험도 라우터를 생성한다. refresh가 있으면 응답 전에 그래프를 최신으로 맞춘다."""
+    dependencies = [Depends(_refresh_dependency(refresh))] if refresh is not None else []
+    router = APIRouter(prefix="/topology", tags=["topology"], dependencies=dependencies)
 
     @router.get("/graph")
     async def get_graph():

@@ -88,3 +88,28 @@ async def test_native_console_does_not_read_eve_records(db):
         finally:
             await conn.execute(f"DROP OWNED BY {role}")
             await conn.execute(f"DROP ROLE {role}")
+
+
+def test_topology_route_rebuilds_on_request_and_reuses_within_interval():
+    """화면이 그래프를 요청할 때만 다시 만들고, interval 안에서는 만든 결과를 다시 쓴다."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from netwatcher.web.routes.topology import create_topology_router
+
+    mapper, scorer = TopologyMapper(), DynamicRiskScorer()
+    builder = TopologyBuilder(object(), mapper, scorer, interval=60)
+    builds = []
+
+    async def rebuild():
+        builds.append(time.time())
+        builder.last_built = time.time()
+
+    builder.rebuild = rebuild
+    app = FastAPI()
+    app.include_router(create_topology_router(mapper, scorer, refresh=builder.ensure_fresh))
+    with TestClient(app) as client:
+        assert builds == []
+        assert client.get("/topology/graph").status_code == 200
+        assert client.get("/topology/gateways").status_code == 200
+    assert len(builds) == 1

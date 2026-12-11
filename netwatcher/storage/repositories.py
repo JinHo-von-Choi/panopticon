@@ -201,8 +201,10 @@ class EventRepository:
         """선택적 필터를 적용하여 최신순으로 최근 이벤트를 반환한다."""
         query = """SELECT events.*,COALESCE(w.owner,'') AS case_owner,
             w.owner_id AS case_owner_id,
-            COALESCE(w.status,'open') AS case_status FROM events
-            LEFT JOIN case_workflows w ON w.event_id=events.id WHERE TRUE"""
+            COALESCE(w.status,'open') AS case_status,
+            r.decision AS review_decision, r.expires_at AS review_expires_at FROM events
+            LEFT JOIN case_workflows w ON w.event_id=events.id
+            LEFT JOIN business_reviews r ON r.event_id=events.id WHERE TRUE"""
         conditions, params = _event_filter_conditions(
             severity=severity, engine=engine, since=since, until=until,
             search=search, source_ip=source_ip, case_owner=case_owner,
@@ -232,7 +234,10 @@ class EventRepository:
         case_status: str | None = None,
     ) -> int:
         """선택적 필터 조건을 적용하여 이벤트 총 수를 반환한다."""
-        query = "SELECT COUNT(*) FROM events LEFT JOIN case_workflows w ON w.event_id=events.id"
+        query = "SELECT COUNT(*) FROM events"
+        # 담당자·상태 조건이 있을 때만 사건 상태를 붙인다. 없으면 JOIN 없이 센다.
+        if case_owner is not None or case_owner_id is not None or case_status is not None:
+            query += " LEFT JOIN case_workflows w ON w.event_id=events.id"
         conditions, params = _event_filter_conditions(
             severity=severity, engine=engine, since=since, until=until,
             search=search, source_ip=source_ip, case_owner=case_owner,
@@ -243,6 +248,11 @@ class EventRepository:
             query += " WHERE " + " AND ".join(conditions)
 
         return await self._db.pool.fetchval(query, *params)
+
+    async def count_by_severity(self) -> dict[str, int]:
+        """보존 중인 전체 이벤트를 심각도별로 한 번에 센다."""
+        rows = await self._db.pool.fetch("SELECT severity, COUNT(*) AS cnt FROM events GROUP BY severity")
+        return {row["severity"]: row["cnt"] for row in rows}
 
     async def count_by_severity_since(self, since: str) -> dict[str, int]:
         """특정 타임스탬프 이후 심각도별로 이벤트 수를 집계한다."""
@@ -643,20 +653,6 @@ class DeviceRepository:
             "new_today": new_today,
             "by_type":   by_type,
         }
-
-    async def get_known_macs(self) -> set[str]:
-        """등록된(is_known=TRUE) 디바이스의 MAC 주소 집합을 반환한다."""
-        rows = await self._db.pool.fetch(
-            "SELECT mac_address FROM devices WHERE is_known = TRUE",
-        )
-        return {str(row["mac_address"]) for row in rows}
-
-    async def get_mac_ip_map(self) -> dict[str, str]:
-        """MAC -> 마지막으로 알려진 IP 매핑을 반환한다."""
-        rows = await self._db.pool.fetch(
-            "SELECT mac_address, ip_address FROM devices WHERE ip_address IS NOT NULL",
-        )
-        return {str(row["mac_address"]): str(row["ip_address"]) for row in rows}
 
     async def register(
         self,
@@ -1232,47 +1228,6 @@ class ReplayRepository:
         self._db = db
 
     # ------------------------------------------------------------------
-    # Evidence
-    # ------------------------------------------------------------------
-
-    async def insert_evidence(self, record: dict) -> int:
-        """판정 근거를 저장한다."""
-        return int(await self._db.pool.fetchval(
-            """INSERT INTO evidence_records
-                 (evidence_id, sensor_id, boot_id, engine, seq_from, seq_to,
-                  event_time, build_version, config_version, feed_version,
-                  whitelist_version, normalizer_version, features, verdicts,
-                  missing, expired)
-               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
-               RETURNING id""",
-            record["evidence_id"], record["sensor_id"], record["boot_id"],
-            record["engine"], record.get("seq_from"), record.get("seq_to"),
-            record.get("event_time"), record.get("build_version", ""),
-            record.get("config_version", ""), record.get("feed_version", ""),
-            record.get("whitelist_version", ""), record.get("normalizer_version", ""),
-            record.get("features", {}), record.get("verdicts", []),
-            record.get("missing", []), record.get("expired", False),
-        ))
-
-    async def get_evidence(self, evidence_id: str) -> dict | None:
-        row = await self._db.pool.fetchrow(
-            "SELECT * FROM evidence_records WHERE evidence_id = $1", evidence_id,
-        )
-        return dict(row) if row else None
-
-    async def list_evidence(self, engine: str | None = None, limit: int = 50) -> list[dict]:
-        if engine:
-            rows = await self._db.pool.fetch(
-                "SELECT * FROM evidence_records WHERE engine = $1 "
-                "ORDER BY created_at DESC LIMIT $2", engine, limit,
-            )
-        else:
-            rows = await self._db.pool.fetch(
-                "SELECT * FROM evidence_records ORDER BY created_at DESC LIMIT $1", limit,
-            )
-        return [dict(r) for r in rows]
-
-    # ------------------------------------------------------------------
     # Trace
     # ------------------------------------------------------------------
 
@@ -1295,13 +1250,6 @@ class ReplayRepository:
     async def get_trace(self, trace_id: str) -> dict | None:
         row = await self._db.pool.fetchrow(
             "SELECT * FROM replay_traces WHERE trace_id = $1", trace_id,
-        )
-        return dict(row) if row else None
-
-    async def get_trace_by_hash(self, input_hash: str) -> dict | None:
-        row = await self._db.pool.fetchrow(
-            "SELECT * FROM replay_traces WHERE input_hash = $1 "
-            "ORDER BY created_at DESC LIMIT 1", input_hash,
         )
         return dict(row) if row else None
 

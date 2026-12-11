@@ -628,6 +628,12 @@
     "enabled": "활성"
   },
   "console": {
+    "views": {
+      "label": "경보 보기",
+      "list": "개별 경보",
+      "groups": "반복 경보 묶음",
+      "priorities": "처리 우선순위"
+    },
     "shell": {"settings": "설정", "nav_investigate": "조사", "nav_assets": "자산", "nav_detect": "탐지", "nav_observe": "현황", "nav_admin": "관리", "summary": "관측·검토 요약", "last_alert": "마지막 경보 {{when}}", "no_alert": "수신한 경보 없음", "key_hint": "J/K로 이전·다음 경보 이동", "rate_limited_title": "요청이 많습니다", "rate_limited": "잠시 후 화면이 다시 갱신됩니다.", "severity_filter": "이 심각도만 보기", "per_page": "페이지당 {{count}}개", "since": "시작일", "until": "종료일", "prev": "이전", "next": "다음", "detail": "상세", "empty_kind": {"unsupported": "지원 안 됨", "unconfigured": "설정 필요", "empty": "기록 없음", "failed": "조회 실패"}, "loading": "불러오는 중…", "event_not_found": "사건을 찾을 수 없습니다.", "export_failed": "내보내기에 실패했습니다.", "required_device": "MAC 주소와 별칭을 입력하세요.", "registration_failed": "장치를 등록하지 못했습니다.", "login_failed": "로그인에 실패했습니다.", "server_failed": "서버에 연결하지 못했습니다.", "profile_full": "전체 기능", "profile_limited": "제한 기능 (읽기 전용)", "enforcement": "차단 적용 방식", "none": "없음", "protocol_distribution": "프로토콜 분포", "type_mobile": "모바일", "type_printer": "프린터", "type_router": "라우터", "type_server": "서버", "type_unknown": "미분류", "all_devices": "모든 장치", "registered": "등록됨", "unregistered": "미등록", "register_device": "장치 등록", "risk": "위험도", "type": "유형", "nickname": "별칭", "vendor": "제조사", "hostname": "호스트 이름", "first_seen": "처음 관측", "last_seen": "마지막 관측", "packets": "패킷", "actions": "작업", "all_types": "모든 유형", "export_ecs": "ECS 내보내기", "playbook_title": "대응 절차", "playbook_manual": "자동으로 실행되지 않습니다. 담당자가 직접 수행하세요.", "step_enrich": "주소 정보 조회", "step_notify": "담당자 통지", "step_document": "사건 보고서 작성", "step_contain": "격리 여부 검토", "extract_files": "패킷에서 파일 찾기", "extract_failed": "파일을 추출하지 못했습니다. tshark 설치를 확인하세요.", "extract_empty": "패킷에서 전송 파일을 찾지 못했습니다.", "scope_profile": "이 도구가 실제로 무엇을 하는지 확인하는 곳입니다. 지원 조건을 벗어난 항목이 있으면 해결한 뒤 배포하세요.", "scope_observation": "경보가 없다고 문제가 없다는 뜻은 아닙니다. 무엇을 관측했고 무엇을 관측하지 못했는지 여기서 구분합니다.", "search_devices": "장치 검색..."},
     "observation_state": {"observed": "정상 관측", "partial": "일부 범위만 관측", "stale": "관측 지연", "unknown": "확인 불가"},
     "eve_scope": "등록한 Suricata EVE 파일만 관측합니다. 패킷 손실은 Suricata에서 확인하세요.",
@@ -1133,7 +1139,8 @@
       "owner_unknown": "소유자·업무 미확인",
       "no_relations": "현재 경보에 연결된 통신 관계가 없습니다. 감시 위치와 입력을 확인하세요.",
       "relationship_scope": "경보의 목적지와 최대 첫 flow만 표시합니다. 전체 자산 지도나 새 관계 판정이 아닙니다. 선택하면 원래 근거를 확인합니다.",
-      "unavailable": "조회 실패 · 범위를 확정할 수 없습니다."
+      "unavailable": "조회 실패 · 범위를 확정할 수 없습니다.",
+      "loading": "요약을 불러오는 중입니다."
     },
     "proposals": {
       "title": "설정 제안 승인",
@@ -1237,7 +1244,12 @@
       "history_peer": "당시 통신 범위",
       "history_limit": "확인한 전송량 상한 (바이트)",
       "history_role": "당시 장치 역할",
-      "history_work": "판정에 사용한 작업 일정"
+      "history_work": "판정에 사용한 작업 일정",
+      "list_unreviewed": "미판정",
+      "list_expired": "판정 기한 만료",
+      "reload_keep": "최신 판정 불러오기 (입력 유지)",
+      "draft_kept": "입력한 내용은 그대로 두었습니다.",
+      "read_only": "판정 기록은 관리자 계정만 저장할 수 있습니다. 이 계정에서는 조회만 됩니다."
     },
     "case_workflow": {
       "title": "담당자와 인계",
@@ -1277,7 +1289,10 @@
       "account_disabled": "담당 계정이 비활성화되었습니다. 업무를 이어갈 담당자를 확인하세요.",
       "label_only": "이 담당자는 표시 이름으로 기록되어 있으며 개인 계정에 연결되지 않았습니다.",
       "accounts_unavailable": "담당 계정 목록을 불러올 수 없습니다. 인계 다시 조회로 확인하세요.",
-      "disabled": "비활성"
+      "disabled": "비활성",
+      "reload_keep": "최신 인계 불러오기 (입력 유지)",
+      "draft_kept": "입력한 내용은 그대로 두었습니다.",
+      "read_only": "담당자와 처리 상태는 관리자 계정만 바꿀 수 있습니다. 이 계정에서는 조회만 됩니다."
     },
     "case_queue": {
       "status": "목록 처리 상태",
