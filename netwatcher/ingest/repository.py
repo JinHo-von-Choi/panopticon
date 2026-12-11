@@ -43,6 +43,8 @@ class EveRepository:
         prepared = self._prepare_records(records)
         async with self._db.pool.acquire() as conn:
             async with conn.transaction():
+                # 경보는 커밋 뒤 이 프로세스가 직접 방송한다. 행마다 pg_notify를 보내지 않는다.
+                await conn.execute("SET LOCAL netwatcher.event_notify = 'off'")
                 current = await conn.fetchval("""SELECT revision FROM eve_checkpoints
                     WHERE sensor_id=$1 AND source_id=$2 FOR UPDATE""", sensor_id, source_id)
                 if current != revision:

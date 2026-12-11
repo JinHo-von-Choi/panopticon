@@ -9,7 +9,6 @@ import socket
 from functools import lru_cache
 from urllib.parse import urlparse
 
-from scapy.all import conf, get_if_list
 
 logger = logging.getLogger("netwatcher.utils.network")
 
@@ -181,6 +180,9 @@ class AsyncDNSResolver:
 
 def get_default_interface() -> str:
     """스니핑에 가장 적합한 네트워크 인터페이스를 반환한다."""
+    # 캡처하는 쪽만 scapy를 쓴다. URL 검사처럼 캡처 없는 EVE 콘솔이 쓰는 함수는 scapy 없이 불러온다.
+    from scapy.all import conf, get_if_list
+
     try:
         iface = conf.iface
         if iface and str(iface) not in ("lo", "localhost"):

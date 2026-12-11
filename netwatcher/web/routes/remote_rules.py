@@ -1,13 +1,10 @@
 """분리 센서의 시그니처 규칙 조회·활성 상태·파일 재로드 API."""
 
-import asyncio
-
 from fastapi import APIRouter, Depends, Query
 from pydantic import StrictBool
 
-from netwatcher.services.sensor_control import SensorControlError
 from netwatcher.web.rbac import Role, require_role
-from netwatcher.web.routes.remote_engines import EngineChange, sensor_error, sensor_unknown
+from netwatcher.web.routes.remote_engines import EngineChange, sensor_call
 
 
 class RuleState(EngineChange):
@@ -19,16 +16,9 @@ def create_remote_rules_router(control):
     router = APIRouter(prefix="/rules", tags=["rules"])
 
     async def run(operation):
-        try:
-            async with asyncio.timeout(8):
-                result = await operation()
-            if result.get("status") == "unknown":
-                raise SensorControlError("sensor_result_unknown", 503)
-            return {**result, "control_process": "separate"}
-        except SensorControlError as exc:
-            raise sensor_error(exc, "최신 규칙과 변경 감사 기록을 조회하세요.") from None
-        except TimeoutError:
-            raise sensor_unknown("최신 규칙과 변경 감사 기록을 조회하세요.") from None
+        result = await sensor_call(operation, error_message="최신 규칙과 변경 감사 기록을 조회하세요.",
+                                 unknown_message="최신 규칙과 변경 감사 기록을 조회하세요.")
+        return {**result, "control_process": "separate"}
 
     @router.get("")
     async def rules(limit: int = Query(default=50, ge=1, le=50), offset: int = Query(default=0, ge=0, le=2147483647),

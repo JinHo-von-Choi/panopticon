@@ -6,9 +6,8 @@ from fastapi import APIRouter, Depends
 from netwatcher.web.evidence_download import evidence_download
 from pydantic import Field, StrictBool, field_validator
 
-from netwatcher.services.sensor_control import SensorControlError
 from netwatcher.web.rbac import Role, require_role
-from netwatcher.web.routes.remote_engines import EngineChange, sensor_error, sensor_unknown
+from netwatcher.web.routes.remote_engines import EngineChange, sensor_call
 
 
 class EvidenceReview(EngineChange):
@@ -28,16 +27,8 @@ class EvidenceReview(EngineChange):
 
 
 async def evidence_call(operation):
-    try:
-        async with asyncio.timeout(8):
-            result = await operation()
-        if result.get("status") == "unknown":
-            raise SensorControlError("sensor_result_unknown", 503)
-        return result
-    except SensorControlError as exc:
-        raise sensor_error(exc, "증거와 변경 감사 기록을 다시 조회하세요.") from None
-    except TimeoutError:
-        raise sensor_unknown("증거 조회 결과를 확인하지 못했습니다.") from None
+    return await sensor_call(operation, error_message="증거와 변경 감사 기록을 다시 조회하세요.",
+                             unknown_message="증거 조회 결과를 확인하지 못했습니다.")
 
 
 def create_remote_evidence_router(control):

@@ -247,17 +247,6 @@ main {
 .stat-card.neutral { border-left-color: var(--accent); }
 .stat-card.neutral:hover { box-shadow: 0 4px 20px var(--accent-glow); }
 
-.stat-icon {
-    position: absolute;
-    top: 14px;
-    right: 16px;
-    font-size: 22px;
-    opacity: 0.12;
-    line-height: 1;
-    pointer-events: none;
-    user-select: none;
-}
-
 .stat-value {
     font-size: 30px;
     font-weight: 700;
@@ -430,23 +419,6 @@ select:focus {
     border-color: rgba(95, 111, 255, 0.4);
 }
 
-.btn-sm {
-    padding: 4px 10px;
-    font-size: 11px;
-    background: var(--surface2);
-    color: var(--text-dim);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    transition: background var(--transition-fast), color var(--transition-fast);
-}
-
-.btn-sm:hover {
-    background: var(--surface3);
-    color: var(--text);
-    border-color: var(--border-focus);
-}
-
 .btn-detail {
     padding: 4px 10px;
     font-size: 11px;
@@ -462,21 +434,6 @@ select:focus {
 .btn-detail:hover {
     background: rgba(95, 111, 255, 0.2);
     box-shadow: 0 0 8px var(--accent-bg);
-}
-
-.btn-danger {
-    padding: 4px 10px;
-    font-size: 11px;
-    background: var(--critical-bg);
-    color: var(--critical);
-    border: 1px solid rgba(255, 71, 87, 0.3);
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    transition: background var(--transition-fast);
-}
-
-.btn-danger:hover {
-    background: rgba(255, 71, 87, 0.2);
 }
 
 /* ================================================================
@@ -637,24 +594,6 @@ tr.clickable { cursor: pointer; }
 .nickname-tag {
     font-weight: 600;
     color: var(--text);
-}
-
-.source-badge {
-    display: inline-block;
-    padding: 2px 8px;
-    border-radius: var(--radius-sm);
-    font-size: 11px;
-    font-weight: 600;
-}
-
-.source-custom {
-    background: var(--accent-bg);
-    color: var(--accent);
-}
-
-.source-feed {
-    background: var(--surface2);
-    color: var(--text-dim);
 }
 
 /* ================================================================
@@ -863,10 +802,6 @@ tr.clickable { cursor: pointer; }
     padding: 3px 0;
 }
 
-.detail-value.highlight {
-    color: var(--accent);
-}
-
 /* ================================================================
    코드 블록 (hex dump, JSON, payload)
    ================================================================ */
@@ -929,10 +864,6 @@ tr.clickable { cursor: pointer; }
 @keyframes flash-row {
     0%   { background: rgba(95, 111, 255, 0.2); }
     100% { background: transparent; }
-}
-
-tr.new-event {
-    animation: flash-row 1.2s ease-out;
 }
 
 /* ================================================================
@@ -1134,42 +1065,6 @@ textarea.input-search {
     border-left: 3px solid var(--accent);
 }
 
-.engine-field { margin-bottom: 18px; }
-
-.engine-field-header {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-bottom: 4px;
-}
-
-.engine-field-label {
-    display: block;
-    font-weight: 600;
-    font-size: 13px;
-}
-
-.engine-field-desc {
-    font-size: 12px;
-    color: var(--text-dim);
-    margin-bottom: 7px;
-    line-height: 1.5;
-}
-
-.engine-input { width: 100%; max-width: 300px; }
-
-.engine-form-actions {
-    margin-top: 24px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
-
-.engine-save-status { font-size: 13px; }
-.engine-save-status.success { color: var(--green); }
-.engine-save-status.error   { color: var(--critical); }
-.engine-save-status.warning { color: var(--warning); }
-
 .engine-tooltip-icon {
     display: inline-flex;
     align-items: center;
@@ -1223,54 +1118,6 @@ textarea.input-search {
     margin-bottom: 20px;
 }
 
-.inv-type-card {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    padding: 10px 16px;
-    cursor: pointer;
-    transition: border-color var(--transition-fast), background var(--transition-fast), box-shadow var(--transition-fast);
-    user-select: none;
-}
-
-.inv-type-card:hover {
-    border-color: var(--border-focus);
-    background: var(--surface2);
-}
-
-.inv-type-card.active {
-    border-color: var(--accent);
-    background: var(--accent-bg);
-    box-shadow: 0 0 0 1px var(--accent-bg) inset;
-}
-
-.inv-type-count {
-    font-size: 20px;
-    font-weight: 700;
-    font-family: var(--font-mono);
-    line-height: 1;
-}
-
-.inv-type-label {
-    font-size: 11px;
-    color: var(--text-dim);
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
-    margin-top: 2px;
-}
-
-.dev-type-chip {
-    display: inline-block;
-    font-size: 11px;
-    font-weight: 600;
-    padding: 2px 7px;
-    border-radius: var(--radius-sm);
-    white-space: nowrap;
-}
-
 /* ================================================================
    Blocklist 통계
    ================================================================ */
@@ -1292,12 +1139,6 @@ textarea.input-search {
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     padding: 6px 12px;
-}
-
-.bl-stats .stat-num {
-    font-weight: 700;
-    font-family: var(--font-mono);
-    color: var(--text);
 }
 
 /* ================================================================
@@ -1334,7 +1175,6 @@ textarea.input-search {
 .toast.toast-critical { border-left-color: var(--critical); }
 .toast.toast-info     { border-left-color: var(--info); }
 
-.toast-content { flex: 1; min-width: 0; }
 .toast-title   { font-weight: 600; font-size: 13px; }
 .toast-body    { color: var(--text-dim); font-size: 12px; margin-top: 2px; word-break: break-word; }
 
@@ -1355,32 +1195,6 @@ textarea.input-search {
 @keyframes toast-in {
     from { transform: translateX(110%); opacity: 0; }
     to   { transform: translateX(0);   opacity: 1; }
-}
-
-/* ================================================================
-   IP 히스토리 (디바이스 모달)
-   ================================================================ */
-.ip-history-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-}
-
-.ip-history-list li {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 6px 0;
-    border-bottom: 1px solid var(--border);
-    font-family: var(--font-mono);
-    font-size: 12px;
-}
-
-.ip-history-list li:last-child { border-bottom: none; }
-
-.ip-history-ts {
-    color: var(--text-dim);
-    font-size: 11px;
 }
 
 /* ================================================================
@@ -1407,32 +1221,6 @@ textarea.input-search {
 .stat-card.risk.active       { background: rgba(255, 71, 87, 0.08); }
 .stat-card.risk:hover:not(.active) { background: rgba(255, 71, 87, 0.05); }
 
-/* Risk factors list */
-.risk-factors-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-}
-
-.risk-factors-list li {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 6px 0;
-    border-bottom: 1px solid var(--border);
-    font-size: 12px;
-}
-
-.risk-factors-list li:last-child { border-bottom: none; }
-
-.risk-factor-score {
-    font-family: var(--font-mono);
-    font-weight: 700;
-    color: var(--warning);
-    min-width: 32px;
-    text-align: right;
-}
-
 /* ================================================================
    Visibility 카드
    ================================================================ */
@@ -1445,29 +1233,6 @@ textarea.input-search {
 .stat-card.visibility-card.vis-partial .stat-value { color: var(--warning);  }
 .stat-card.visibility-card.vis-full    { border-left-color: var(--green);    }
 .stat-card.visibility-card.vis-full    .stat-value { color: var(--green);    }
-
-/* ================================================================
-   SPAN 배지 (엔진 카드)
-   ================================================================ */
-.engine-span-badge {
-    display: inline-block;
-    font-size: 10px;
-    font-weight: 700;
-    padding: 1px 6px;
-    border-radius: 3px;
-    margin-left: 6px;
-    vertical-align: middle;
-    background: var(--warning-bg);
-    color: var(--warning);
-    border: 1px solid rgba(255, 165, 2, 0.3);
-    letter-spacing: 0.05em;
-}
-
-.engine-span-badge.span-ok {
-    background: var(--green-bg);
-    color: var(--green);
-    border-color: rgba(46, 213, 115, 0.3);
-}
 
 /* ================================================================
    반응형
@@ -1518,16 +1283,10 @@ textarea.input-search {
     background: var(--table-row-selected);
 }
 
-/* 시각·수치·식별자는 고정폭으로 비교 가능하게 */
-.table-wrapper td.num,
 .table-wrapper td.time,
 .table-wrapper td.mono {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
-}
-
-.table-wrapper td.num {
-    text-align: right;
 }
 
 /* 심각도를 색 외 채널로도 구분한다 (색각 이상 대응) */

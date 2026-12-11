@@ -72,6 +72,20 @@ async def test_rolled_back_event_is_not_delivered(stream_case, db):
 
 
 @pytest.mark.asyncio
+async def test_transaction_that_turns_notify_off_sends_nothing_and_later_inserts_still_notify(stream_case, db):
+    # EVE 수집 트랜잭션은 알림을 끈다. 같은 연결을 다시 쓰는 다음 트랜잭션은 다시 알려야 한다.
+    _, queue = stream_case
+    async with db.pool.acquire() as conn:
+        async with conn.transaction():
+            await conn.execute("SET LOCAL netwatcher.event_notify = 'off'")
+            await insert(conn, "알림 없는 경보")
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(queue.get(), .3)
+        identifier = await insert(conn, "알림 있는 경보")
+    assert (await receive(queue))["id"] == identifier
+
+
+@pytest.mark.asyncio
 async def test_notification_is_not_an_event_and_must_match_stored_timestamp(stream_case, db):
     stream, queue = stream_case
     identifier = await insert(db.pool, "실제 저장 경보")

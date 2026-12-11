@@ -1,13 +1,10 @@
 """분리 센서의 설정 제안·검증·승인 API."""
 
-import asyncio
-
 from fastapi import APIRouter, Depends, Query
 from pydantic import Field
 
-from netwatcher.services.sensor_control import SensorControlError
 from netwatcher.web.rbac import Role, require_role
-from netwatcher.web.routes.remote_engines import EngineChange, sensor_error, sensor_unknown
+from netwatcher.web.routes.remote_engines import EngineChange, sensor_call
 
 
 class ProposalChange(EngineChange):
@@ -33,16 +30,9 @@ def create_remote_proposals_router(control):
     router = APIRouter(prefix="/proposals", tags=["proposals"])
 
     async def run(operation):
-        try:
-            async with asyncio.timeout(8):
-                result = await operation()
-            if result["status"] == "unknown":
-                raise SensorControlError("sensor_result_unknown", 503)
-            return {**result, "control_process": "separate"}
-        except SensorControlError as error:
-            raise sensor_error(error, "제안의 상태를 확인할 수 없습니다. 제안과 현재 설정을 다시 조회하세요.") from None
-        except TimeoutError:
-            raise sensor_unknown("제안의 처리 결과를 확인할 수 없습니다. 같은 변경을 다시 실행하지 마세요.") from None
+        result = await sensor_call(operation, error_message="제안의 상태를 확인할 수 없습니다. 제안과 현재 설정을 다시 조회하세요.",
+                                 unknown_message="제안의 처리 결과를 확인할 수 없습니다. 같은 변경을 다시 실행하지 마세요.")
+        return {**result, "control_process": "separate"}
 
     @router.get("")
     async def list_proposals(status: str | None = Query(None, pattern="^(pending|approved|rejected|failed)$"),

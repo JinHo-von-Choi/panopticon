@@ -26,6 +26,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger("netwatcher.web.routes.events")
 
 # WebSocket 연결 제한 상수
+# 이 위치부터는 총건수를 먼저 세고 가까운 끝에서 읽는다. 앞쪽 쪽은 목록과 총건수를 동시에 읽는다.
+DEEP_PAGE_OFFSET = 10000
 _WS_MAX_CONNECTIONS_PER_IP = 5
 _WS_RATE_LIMIT_MSG_PER_MIN = 100
 
@@ -180,9 +182,23 @@ def create_events_router(
     ):
         filters: dict[str, Any] = dict(severity=severity, engine=engine, since=since, until=until, search=q, source_ip=source_ip,
                        case_owner=case_owner, case_owner_id=case_owner_id, case_status=case_status)
-        # 목록과 총건수는 서로 다른 연결에서 동시에 조회한다.
-        events, total = await asyncio.gather(event_repo.list_recent(limit=limit, offset=offset, **filters),
-                                             event_repo.count(**filters))
+        if offset < DEEP_PAGE_OFFSET:
+            # 목록과 총건수는 서로 다른 연결에서 동시에 조회한다.
+            events, total = await asyncio.gather(event_repo.list_recent(limit=limit, offset=offset, **filters),
+                                                 event_repo.count(**filters))
+        else:
+            # OFFSET은 건너뛸 행을 모두 읽는다. 총건수를 먼저 세어, 끝이 더 가까우면
+            # 끝에서부터 세어 오래된 순으로 읽고 뒤집는다.
+            total = await event_repo.count(**filters)
+            remaining = total - offset
+            if remaining <= 0:
+                events = []
+            elif remaining >= offset:
+                events = await event_repo.list_recent(limit=limit, offset=offset, **filters)
+            else:
+                size = min(limit, remaining)
+                events = (await event_repo.list_recent(limit=size, offset=remaining - size,
+                                                       oldest_first=True, **filters))[::-1]
         # 목록에서도 봉투를 함께 준다 — 목록에서 "근거 없는 탐지"를 걸러낼 수 있어야 한다
         return {"events": [_with_evidence(e) for e in events], "total": total}
 

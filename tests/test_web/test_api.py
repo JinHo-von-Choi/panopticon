@@ -101,6 +101,29 @@ async def test_get_events_filtered(app, event_repo):
 
 
 @pytest.mark.asyncio
+async def test_deep_pages_read_from_the_nearer_end_match_forward_pages(app, event_repo, monkeypatch):
+    # 뒤쪽 쪽은 끝에서부터 읽는다. 같은 시각의 경보가 섞여 있어도 쪽마다 앞에서 읽은 결과와 같아야 한다.
+    from netwatcher.web.routes import events as events_route
+    for index in range(7):
+        await event_repo.insert(engine="test", severity="INFO", title=f"same-{index}")
+    await event_repo._db.pool.execute("UPDATE events SET timestamp='2026-12-01T00:00:00Z' WHERE title LIKE 'same-%'")
+    for index in range(4):
+        await event_repo.insert(engine="test", severity="INFO", title=f"later-{index}")
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        async def pages():
+            result = []
+            for offset in range(0, 13):
+                data = (await client.get(f"/api/events?limit=3&offset={offset}")).json()
+                result.append((data["total"], [event["id"] for event in data["events"]]))
+            return result
+        forward = await pages()
+        monkeypatch.setattr(events_route, "DEEP_PAGE_OFFSET", 0)
+        assert await pages() == forward
+    assert len(forward[10][1]) == 1 and forward[11][1] == []
+
+
+@pytest.mark.asyncio
 async def test_get_stats(app):
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:

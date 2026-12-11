@@ -197,8 +197,12 @@ class EventRepository:
         case_owner: str | None = None,
         case_owner_id: uuid.UUID | None = None,
         case_status: str | None = None,
+        oldest_first: bool = False,
     ) -> list[dict]:
-        """선택적 필터를 적용하여 최신순으로 최근 이벤트를 반환한다."""
+        """선택적 필터를 적용하여 최신순으로 최근 이벤트를 반환한다.
+
+        oldest_first가 참이면 오래된 순으로 읽는다. 뒤쪽 쪽을 끝에서부터 세어 읽을 때 쓴다.
+        """
         query = """SELECT events.*,COALESCE(w.owner,'') AS case_owner,
             w.owner_id AS case_owner_id,
             COALESCE(w.status,'open') AS case_status,
@@ -214,7 +218,8 @@ class EventRepository:
             query += " AND " + " AND ".join(conditions)
 
         params.append(limit)
-        query += f" ORDER BY timestamp DESC,events.id DESC LIMIT ${len(params)}"
+        order = "ASC" if oldest_first else "DESC"
+        query += f" ORDER BY timestamp {order},events.id {order} LIMIT ${len(params)}"
         params.append(offset)
         query += f" OFFSET ${len(params)}"
 
@@ -366,8 +371,13 @@ class EventRepository:
         return len(await self.insert_batch_mapped(events))
 
     async def delete_older_than(self, days: int) -> int:
-        """지정된 일수보다 오래된 이벤트를 삭제한다."""
+        """지정된 일수보다 오래된 이벤트를 삭제한다.
+
+        통째로 만료된 월 파티션은 먼저 파티션 단위로 지우고, 남은 만료 행만 DELETE한다.
+        파티션을 지울 권한이 없는 계정이면 전부 행 단위로 지운다.
+        """
         cutoff = _now_utc() - timedelta(days=days)
+        dropped = await PartitionManager(self._db.pool).drop_expired(days, skip_denied=True)
         async with self._db.pool.acquire() as conn, conn.transaction():
             for table in ("business_reviews", "case_workflows", "event_work_links"):
                 await conn.execute(
@@ -376,7 +386,7 @@ class EventRepository:
                 )
             await conn.execute("DELETE FROM event_ingest WHERE event_timestamp < $1", cutoff)
             result = await conn.execute("DELETE FROM events WHERE timestamp < $1", cutoff.isoformat())
-        return int(result.split()[-1])
+        return sum(rows for _, rows in dropped) + int(result.split()[-1])
 
     async def partition_state(self, months_ahead: int = DEFAULT_MONTHS_AHEAD) -> dict:
         """events 월별 파티션의 상태를 읽는다. DDL 권한 없이 읽을 수 있다."""

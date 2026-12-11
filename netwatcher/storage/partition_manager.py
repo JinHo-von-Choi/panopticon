@@ -204,40 +204,56 @@ class PartitionManager:
             )
         return state
 
-    async def drop_expired_partitions(self, retention_days: int = 90) -> list[str]:
-        """retention_days보다 오래된 파티션을 삭제한다. 삭제된 파티션 이름을 반환한다."""
+    async def drop_expired_partitions(self, retention_days: int = 90, *, skip_denied: bool = False) -> list[str]:
+        """보존 기간이 지난 월 파티션을 통째로 삭제한다. 삭제한 파티션 이름을 돌려준다.
+
+        행 단위 DELETE 대신 파티션을 지우면 죽은 행과 인덱스 정리 비용이 남지 않는다.
+        마이그레이션이 확보하는 과거 창(DEFAULT_MONTHS_BEHIND) 안의 파티션은 지우지 않는다.
+        지우면 다음 마이그레이션이 빈 파티션을 다시 만들고, 그 사이 과거 시각 INSERT가 실패한다.
+        창 안의 만료 행은 호출자가 행 단위로 지운다.
+
+        skip_denied가 참이면 소유자가 아니거나(권한 없음) 잠금을 5초 안에 얻지 못한 파티션은
+        건너뛴다. 그 행은 호출자의 행 단위 삭제가 처리한다.
+        """
+        dropped = await self.drop_expired(retention_days, skip_denied=skip_denied)
+        return [name for name, _ in dropped]
+
+    async def drop_expired(self, retention_days: int, *, skip_denied: bool = False) -> list[tuple[str, int]]:
+        """drop_expired_partitions와 같고, 파티션마다 지운 행 수를 함께 돌려준다."""
         if not await self._is_partitioned():
             return []
+        import asyncpg
 
-        cutoff  = datetime.now(timezone.utc) - timedelta(days=retention_days)
-        dropped = []
-
-        partitions = await self._list_partition_info()
-        for part in partitions:
-            # 파티션 이름에서 연월을 파싱: events_YYYY_MM
+        now = datetime.now(timezone.utc)
+        window_start = _add_months(datetime(now.year, now.month, 1, tzinfo=timezone.utc), -DEFAULT_MONTHS_BEHIND)
+        cutoff = min(now - timedelta(days=retention_days), window_start)
+        dropped: list[tuple[str, int]] = []
+        for part in await self._list_partition_info():
             name = part["name"]
-            if not re.fullmatch(r"events_[0-9]{4}_[0-9]{2}", name):
+            match = re.fullmatch(r"events_([0-9]{4})_([0-9]{2})", name)
+            if not match:
                 continue
             try:
-                parts = name.replace("events_", "").split("_")
-                year  = int(parts[0])
-                month = int(parts[1])
-            except (IndexError, ValueError):
-                continue
-
-            # 해당 파티션의 마지막 날 = 다음 달 1일 - 1일
-            try:
-                part_end = _add_months(datetime(year, month, 1, tzinfo=timezone.utc), 1)
+                part_end = _add_months(datetime(int(match[1]), int(match[2]), 1, tzinfo=timezone.utc), 1)
             except ValueError:
                 continue
-            if part_end <= cutoff:
+            if part_end > cutoff:
+                continue
+            try:
                 async with self._pool.acquire() as conn, conn.transaction():
+                    # 부모 테이블에 배타 잠금이 필요하다. 오래 기다리면 경보 저장과 조회가 그 뒤에 줄을 선다.
+                    await conn.execute("SET LOCAL lock_timeout = '5s'")
+                    rows = await conn.fetchval(f"SELECT count(*) FROM {name}")
                     for table in ("business_reviews", "case_workflows", "event_work_links", "event_ingest"):
                         await conn.execute(f"DELETE FROM {table} WHERE event_id IN (SELECT id FROM {name})")
                     await conn.execute(f"DROP TABLE IF EXISTS {name}")
-                dropped.append(name)
-                logger.info("만료 파티션 삭제: %s", name)
-
+            except (asyncpg.InsufficientPrivilegeError, asyncpg.LockNotAvailableError) as exc:
+                if not skip_denied:
+                    raise
+                logger.info("만료 파티션 %s 를 지우지 못해 행 단위로 정리합니다: %s", name, type(exc).__name__)
+                continue
+            dropped.append((name, int(rows)))
+            logger.info("만료 파티션 삭제: %s (%d행)", name, rows)
         return dropped
 
     async def list_partitions(self) -> list[dict]:

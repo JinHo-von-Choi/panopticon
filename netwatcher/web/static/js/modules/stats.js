@@ -55,7 +55,7 @@ export async function loadStats() {
             visEl.textContent = data.hosts_visible || "-";
             const card = document.getElementById("stat-visibility-card");
             if (card) {
-                card.className = "stat-card visibility-card " + (data.visibility_level || "none");
+                card.className = "stat-card visibility-card vis-" + (data.visibility_level || "none");
             }
         }
         

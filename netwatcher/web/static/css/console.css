@@ -227,9 +227,6 @@ tr.selected td { background: var(--table-row-selected); }
 .replay-contract { font-family: var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .replay-run-list { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
 
-.console-stats { margin-bottom: 22px; border: 1px solid var(--border); background: var(--surface); }
-.console-stats > summary { padding: 14px 18px; min-height: 44px; cursor: pointer; color: var(--text-dim); }
-.console-stats .stats-grid { margin: 0; padding: 14px; }
 .console-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 18px 0 28px; }
 .overview-panel { min-width: 0; border: 1px solid var(--border); border-top: 2px solid var(--accent-dim); background: var(--surface); padding: 20px; }
 .overview-panel:first-child { border-top-color: var(--copper); }

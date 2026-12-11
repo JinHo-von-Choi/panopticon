@@ -499,6 +499,7 @@ CREATE TABLE IF NOT EXISTS eve_records (
 );
 CREATE INDEX IF NOT EXISTS idx_eve_records_flow ON eve_records(sensor_id, source_id, (record->>'flow_id'));
 CREATE INDEX IF NOT EXISTS idx_eve_records_received ON eve_records(received_at);
+CREATE INDEX IF NOT EXISTS idx_eve_records_observed ON eve_records(observed_at);
 CREATE INDEX IF NOT EXISTS idx_eve_records_source_received ON eve_records(sensor_id, source_id, received_at);
 CREATE INDEX IF NOT EXISTS idx_eve_records_event ON eve_records(event_id) WHERE event_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_eve_records_alert_window ON eve_records(sensor_id,source_id,observed_at)
@@ -673,8 +674,11 @@ CREATE TABLE IF NOT EXISTS sensor_runtime_state (
 EVENT_STREAM_NOTIFICATION_SCHEMA = """
 CREATE OR REPLACE FUNCTION notify_committed_event() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    PERFORM pg_catalog.pg_notify('nw_events_' || pg_catalog.md5(TG_TABLE_SCHEMA),
-        pg_catalog.json_build_object('id',NEW.id,'timestamp',NEW.timestamp)::text);
+    -- EVE 콘솔은 같은 프로세스에서 방송하므로 수집 트랜잭션이 알림을 끈다.
+    IF pg_catalog.current_setting('netwatcher.event_notify', true) IS DISTINCT FROM 'off' THEN
+        PERFORM pg_catalog.pg_notify('nw_events_' || pg_catalog.md5(TG_TABLE_SCHEMA),
+            pg_catalog.json_build_object('id',NEW.id,'timestamp',NEW.timestamp)::text);
+    END IF;
     RETURN NEW;
 END;
 $$;

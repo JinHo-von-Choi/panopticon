@@ -55,6 +55,8 @@ class TopologyBuilder:
             return
         mapper, scorer = TopologyMapper(), DynamicRiskScorer()
         rows_seen = 0
+        # 기간 조건은 now()로 쓴다. clock_timestamp()는 변하는 값이라 월 파티션을 좁히지 못하고 인덱스 조건으로도 못 써서
+        # 보존 중인 모든 파티션을 끝까지 읽는다. 자동 커밋 문장이라 now()는 질의 시작 시각과 같다.
         async with pool.acquire() as conn:
             flows = [] if not self.include_eve else await conn.fetch(
                 """SELECT record->>'src_ip' AS src, record->>'dest_ip' AS dst, record->>'src_mac' AS smac,
@@ -64,14 +66,14 @@ class TopologyBuilder:
                             + COALESCE((record->'details'->>'bytes_toclient')::bigint, 0) AS bytes,
                           observed_at
                    FROM eve_records
-                   WHERE event_type = 'flow' AND observed_at >= clock_timestamp() - make_interval(hours => $1)
+                   WHERE event_type = 'flow' AND observed_at >= now() - make_interval(hours => $1)
                      AND record ? 'src_ip' AND record ? 'dest_ip'
                    ORDER BY observed_at DESC LIMIT $2""", self.window_hours, self.max_rows)
             alerts = await conn.fetch(
                 """SELECT host(source_ip) AS src, source_mac AS smac, host(dest_ip) AS dst, dest_mac AS dmac,
                           engine, severity, timestamp
                    FROM events
-                   WHERE timestamp >= clock_timestamp() - make_interval(hours => $1) AND source_ip IS NOT NULL
+                   WHERE timestamp >= now() - make_interval(hours => $1) AND source_ip IS NOT NULL
                    ORDER BY timestamp DESC LIMIT $2""", self.window_hours, self.max_rows)
         for row in reversed(flows):
             mapper.record_connection(row["smac"] or "", row["src"], row["dmac"] or "", row["dst"],

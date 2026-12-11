@@ -61,11 +61,21 @@ async def _ensure_partitions() -> int:
             )
             return 1
         state = await manager.partition_state(DEFAULT_MONTHS_AHEAD, DEFAULT_MONTHS_BEHIND)
+        # 파티션 소유 계정으로 도는 곳은 여기뿐이다. 분리 배포의 센서·콘솔 계정은 파티션을
+        # 지울 수 없어 만료 경보를 행 단위로 지운다. 정리 실패는 배포를 막지 않는다 —
+        # 만료 행은 운영 중 행 단위 정리가 계속 지운다.
+        try:
+            expired = await manager.drop_expired_partitions(int(config.get("retention.events_days", 90)))
+        except Exception as exc:
+            expired = []
+            print(f"만료 파티션을 지우지 못했습니다: {type(exc).__name__}: {exc}", file=sys.stderr)
     finally:
         await database.close()
 
     if created:
         print(f"생성한 파티션: {', '.join(created)}")
+    if expired:
+        print(f"삭제한 만료 파티션: {', '.join(expired)}")
     if not state["covered"]:
         print(
             f"events 이번 달 파티션({state['current_month']})을 확보하지 못했습니다",

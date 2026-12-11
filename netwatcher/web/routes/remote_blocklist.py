@@ -1,14 +1,12 @@
 """관리자의 위협 지표 변경을 센서에 전달하고 확정된 결과만 반환한다."""
 
-import asyncio
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import Field, StrictBool
 
-from netwatcher.services.sensor_control import SensorControlError
 from netwatcher.web.rbac import Role, require_role
-from netwatcher.web.routes.remote_engines import EngineChange, sensor_error, sensor_unknown
+from netwatcher.web.routes.remote_engines import EngineChange, sensor_call
 
 
 class BlocklistChange(EngineChange):
@@ -22,16 +20,8 @@ def create_remote_blocklist_router(control):
     router = APIRouter(prefix="/blocklist", tags=["blocklist"])
 
     async def run(operation):
-        try:
-            async with asyncio.timeout(8):
-                result = await operation()
-            if result.get("status") == "unknown":
-                raise SensorControlError("sensor_result_unknown", 503)
-            return result
-        except SensorControlError as exc:
-            raise sensor_error(exc, "현재 목록과 변경 기록을 확인한 뒤 다시 시도하세요.") from None
-        except TimeoutError:
-            raise sensor_unknown("현재 목록과 변경 기록을 확인한 뒤 다시 시도하세요.") from None
+        return await sensor_call(operation, error_message="현재 목록과 변경 기록을 확인한 뒤 다시 시도하세요.",
+                                 unknown_message="현재 목록과 변경 기록을 확인한 뒤 다시 시도하세요.")
 
     @router.get("")
     async def list_entries(entry_type: Literal["ip", "domain"] | None = None,

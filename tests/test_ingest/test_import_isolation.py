@@ -25,7 +25,10 @@ from netwatcher.utils.config import Config
 config = Config({{'input': {{'mode': 'eve', 'eve': {{'sources': [{{
     'directory': {str(tmp_path)!r}, 'sensor_id': 'test', 'source_id': 'test'}}]}}}},
     'web': {{'host': '127.0.0.1'}}, 'auth': {{'jwt_secret': secrets.token_hex(32)}}}})
-app = EveConsole(config, database=SimpleNamespace(pool=None)).build_app()
+console = EveConsole(config, database=SimpleNamespace(pool=None))
+# 위협 피드 대조는 캡처 의존성 없이 켜져야 한다. 실패를 경고로 넘기면 대조 없이 수집한다.
+assert console.feeds is not None
+app = console.build_app()
 assert any(route.path == '/api/events' for route in app.routes)
 assert any(route.path == '/api/input/status' for route in app.routes)
 """

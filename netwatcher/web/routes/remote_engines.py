@@ -39,21 +39,35 @@ def sensor_unknown(message: str) -> HTTPException:
     return HTTPException(503, {"code": "sensor_result_unknown", "message": message})
 
 
+async def sensor_call(operation, *, error_message, unknown_message, timeout=8):
+    """분리 센서에 요청을 보내고 결과를 돌려준다.
+
+    결과를 확인하지 못하면(시간 초과, status=unknown) 503 sensor_result_unknown으로,
+    센서가 거부하면 그 상태 코드로 응답한다. error_message는 문자열이거나
+    SensorControlError를 받아 문구를 고르는 함수다.
+    """
+    try:
+        async with asyncio.timeout(timeout):
+            result = await operation()
+        if result.get("status") == "unknown":
+            raise SensorControlError("sensor_result_unknown", 503)
+        return result
+    except SensorControlError as exc:
+        message = error_message(exc) if callable(error_message) else error_message
+        raise sensor_error(exc, message) from None
+    except TimeoutError:
+        raise sensor_unknown(unknown_message) from None
+
+
 def create_remote_engines_router(control):
     router = APIRouter(prefix="/engines", tags=["engines"])
 
     async def run(operation):
-        try:
-            async with asyncio.timeout(20):
-                result = await operation()
-            if result.get("status") == "unknown":
-                raise SensorControlError("sensor_result_unknown", 503)
-            return result
-        except SensorControlError as exc:
-            raise sensor_error(exc, "센서의 응답을 확인할 수 없습니다. 최신 설정을 조회하세요." if exc.status >= 500
-                           else "설정 변경을 승인할 수 없습니다. 권한과 최신 설정을 확인하세요.") from None
-        except TimeoutError:
-            raise sensor_unknown("센서의 응답을 확인할 수 없습니다. 최신 설정을 조회하세요.") from None
+        return await sensor_call(
+            operation, timeout=20,
+            error_message=lambda exc: ("센서의 응답을 확인할 수 없습니다. 최신 설정을 조회하세요." if exc.status >= 500
+                                       else "설정 변경을 승인할 수 없습니다. 권한과 최신 설정을 확인하세요."),
+            unknown_message="센서의 응답을 확인할 수 없습니다. 최신 설정을 조회하세요.")
 
     @router.get("")
     async def list_engines(actor=Depends(require_role(Role.VIEWER))):

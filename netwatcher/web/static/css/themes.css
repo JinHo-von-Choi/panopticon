@@ -140,7 +140,7 @@ table, th, td, .input-search, .btn, .tab, .stat-label {
     font-size: var(--theme-small-size, 13px);
 }
 
-tr, .table-row, .scope-table tbody tr { min-height: var(--theme-row-h, 38px); }
+tr, .scope-table tbody tr { min-height: var(--theme-row-h, 38px); }
 
 .console-eyebrow, .response-eyebrow, .event-context-window, .events-live-pending,
 .badge-sev, .modal-close, .pagination button {
@@ -396,8 +396,7 @@ html[data-theme="auditor"] .overview-panel {
     .hud-canvas-frame { min-height: 320px; height: clamp(320px, 55vh, 520px); }
     .hud-kpi-score { font-size: 22px; }
 }
-.header-left .console-eyebrow, #console-ready-reason, .tab::before,
-.console-description, .scope-hint, .badge, .filter-group label,
+.header-left .console-eyebrow, #console-ready-reason, .tab::before, .scope-hint, .badge,
 .response-state, .response-facts dd { font-size: var(--theme-small-size); }
 
 .theme-switch select { border-color: var(--text-dim); }
