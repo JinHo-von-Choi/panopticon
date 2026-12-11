@@ -323,9 +323,11 @@ class Installation:
 
     def validate_recovery(self, source):
         if getattr(self, 'scope', 'database') == 'schema':
-            # 스키마를 지우고 다시 만들려면 슈퍼유저이거나 스키마 소유자여야 한다.
+            # 스키마를 지우려면 소유 역할의 권한을 물려받아야 하고(USAGE), 복원하면서 소유자를 그 역할로
+            # 돌려놓으려면 그 역할로 바꿀 수 있어야 한다(SET). 소유 역할 자신이거나 그 역할의 구성원이면 된다.
             query = ("SELECT r.rolsuper OR EXISTS (SELECT 1 FROM pg_namespace n WHERE n.nspname = '"
-                     + self.schema + "' AND n.nspowner = r.oid) FROM pg_roles r WHERE r.rolname = current_user")
+                     + self.schema + "' AND pg_has_role(r.oid, n.nspowner, 'USAGE')"
+                     " AND pg_has_role(r.oid, n.nspowner, 'SET')) FROM pg_roles r WHERE r.rolname = current_user")
         else:
             query = 'SELECT rolsuper OR rolcreatedb FROM pg_roles WHERE rolname=current_user'
         with tempfile.TemporaryFile() as output:

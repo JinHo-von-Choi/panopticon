@@ -394,8 +394,12 @@ def test_actual_verifier_uses_generated_service_paths_with_protected_home(tmp_pa
     assert result.returncode == 0, result.stderr[-1500:]
 
 
-def test_real_postgres_schema_scope_restores_only_managed_schema(tmp_path):
-    """공유 DB, 슈퍼유저 아닌 백업 계정: 관리 스키마만 되돌리고 다른 서비스 스키마는 건드리지 않는다."""
+@pytest.mark.parametrize('schema_owner', ['app_admin', 'app_migrate'])
+def test_real_postgres_schema_scope_restores_only_managed_schema(tmp_path, schema_owner):
+    """공유 DB, 슈퍼유저 아닌 백업 계정: 관리 스키마만 되돌리고 다른 서비스 스키마는 건드리지 않는다.
+
+    분리 배포에서는 마이그레이션 역할이 스키마를 소유하고 백업 계정은 그 역할의 구성원이다.
+    """
     import os
     import secrets
     import shutil
@@ -425,7 +429,7 @@ def test_real_postgres_schema_scope_restores_only_managed_schema(tmp_path):
 CREATE ROLE app_admin LOGIN CREATEROLE; CREATE ROLE app_migrate; CREATE ROLE app_reader;
 GRANT app_migrate TO app_admin WITH ADMIN OPTION, SET TRUE;
 GRANT CREATE ON DATABASE shared_fixture TO app_admin;
-CREATE SCHEMA app AUTHORIZATION app_admin;
+CREATE SCHEMA app AUTHORIZATION ''' + schema_owner.encode() + b''';
 GRANT ALL ON SCHEMA app TO app_migrate;
 GRANT USAGE ON SCHEMA app TO app_reader;
 SET ROLE app_migrate;
@@ -469,8 +473,9 @@ SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE proname='marker';
 SELECT has_table_privilege('app_reader','app.evidence','SELECT');
 SELECT has_schema_privilege('app_migrate','app','CREATE');
 SELECT count(*) FROM other_service.data;
+SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='app';
 ''').decode().splitlines()
-        assert observed == ['preserve', 't', 'app_migrate', 'app_migrate', 't', 't', '2']
+        assert observed == ['preserve', 't', 'app_migrate', 'app_migrate', 't', 't', '2', schema_owner]
         assert 'dropdb' not in executed and 'createdb' not in executed
     finally:
         subprocess.run([docker, 'rm', '-f', '-v', name], capture_output=True, check=True)
